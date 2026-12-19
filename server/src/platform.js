@@ -23,6 +23,9 @@ export const DEFAULTS = {
   discord: { inviteUrl: '', supportUrl: '' },
 };
 
+// العروض الافتراضية قبل إضافة defaultsSeen (كانت معروفة للمسؤول إذا حفظ المتجر)
+const LEGACY_DEFAULT_OFFERS = ['s-box-basic', 's-box-rare', 's-box-frame', 's-frame-neon', 's-frame-mint', 's-frame-sunset', 's-frame-ice', 's-frame-fire', 's-frame-galaxy', 's-frame-gold', 's-frame-vip', 's-neon-ninja', 's-moon-fox', 's-void-samurai'];
+export const defaultOfferIds = () => SHOP_DEFAULTS.map(o => o.id);
 let cache = structuredClone(DEFAULTS);
 let events = [];
 
@@ -30,6 +33,10 @@ export async function loadPlatform() {
   const s = await store.getSettings();
   cache = structuredClone(DEFAULTS);
   for (const k of Object.keys(DEFAULTS)) if (s[k] !== undefined) cache[k] = typeof DEFAULTS[k] === 'object' && !Array.isArray(DEFAULTS[k]) ? { ...DEFAULTS[k], ...s[k] } : s[k];
+  if (s.shop?.offers) {                                     // عروض افتراضية جديدة بعد تحديث → تُضاف لمتجر محفوظ قديم
+    const seen = new Set(s.shop.defaultsSeen ?? LEGACY_DEFAULT_OFFERS), have = new Set(cache.shop.offers.map(o => o.id));
+    cache.shop = { ...cache.shop, offers: [...cache.shop.offers, ...SHOP_DEFAULTS.filter(o => !seen.has(o.id) && !have.has(o.id))] };
+  }
   if (cache.platform.name === 'GAMES STREAMER') cache.platform.name = DEFAULTS.platform.name; // الاسم القديم المحفوظ من قبل ← الاسم الجديد
   events = await store.listEvents();
   setCustomItems(cache.items.list);

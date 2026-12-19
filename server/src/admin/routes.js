@@ -311,7 +311,7 @@ export function mountAdmin(app) {
       ids.add(id); out.push({ id, itemId: String(o.itemId), price, stock, perUser, vipOnly: !!o.vipOnly, active: o.active !== false });
     }
     if (!confirmGate(req, res, 'shop.edit', out, { offers: out.length })) return;
-    await Platform.saveSection('shop', { offers: out }); await audit(req, 'shop.edit', null, { offers: out.length }); res.json({ ok: true, offers: out });
+    await Platform.saveSection('shop', { offers: out, defaultsSeen: Platform.defaultOfferIds() }); await audit(req, 'shop.edit', null, { offers: out.length }); res.json({ ok: true, offers: out });
   });
   api.get('/economy/items', P('economy.view'), (req, res) => res.json({ builtin: [...ITEMS, ...FRAMES, ...BOXES].map(i => Prog.pubItem(i)), custom: Platform.settings().items.list, categories: ITEM_CATS, rarities: RARITY_INFO }));
   api.put('/economy/items', P('economy.edit'), async (req, res) => {

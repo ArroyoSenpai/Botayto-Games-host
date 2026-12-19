@@ -1,0 +1,9 @@
+settings.env
+*.env
+data/
+bin/
+LINK.txt
+.version
+.skip-version
+.update-new/
+.update-old/

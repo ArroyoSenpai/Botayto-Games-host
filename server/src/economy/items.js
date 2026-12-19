@@ -28,7 +28,8 @@ export const CATEGORIES = {
   box: { ar: 'صناديق', en: 'Boxes', icon: '🎁' },
 };
 // الإطارات: شكلية فقط وغير قابلة للتكديس (نسخة واحدة لكل لاعب)
-const F = (id, rarity, ar, en, c1, c2, extra = {}) => ({ id, rarity, icon: '🖼️', name: { ar, en }, category: 'frame', stackable: false, frame: { c1, c2, glow: rarity === 'legendary' || rarity === 'epic' }, ...extra });
+// style: ring (افتراضي) | spin | rainbow | dash | stripe | pulse | gem | double
+const F = (id, rarity, ar, en, c1, c2, extra = {}, style = 'ring') => ({ id, rarity, icon: '🖼️', name: { ar, en }, category: 'frame', stackable: false, frame: { c1, c2, glow: rarity === 'legendary' || rarity === 'epic', style }, ...extra });
 export const FRAMES = [
   F('frame-neon', 'common', 'إطار النيون', 'Neon Frame', '#8b5cf6', '#3b82f6'),
   F('frame-mint', 'common', 'إطار النعناع', 'Mint Frame', '#10b981', '#34d399'),
@@ -39,6 +40,23 @@ export const FRAMES = [
   F('frame-gold', 'legendary', 'الإطار الذهبي', 'Golden Frame', '#f59e0b', '#fde68a'),
   F('frame-vip', 'legendary', 'إطار VIP', 'VIP Frame', '#fbbf24', '#a855f7', { vipOnly: true }),
   F('frame-season1', 'epic', 'إطار الموسم', 'Season Frame', '#22d3ee', '#a78bfa', { passOnly: true }),
+  // ---- إطارات إضافية (أشكال متحركة ومختلفة) ----
+  F('frame-ocean', 'common', 'إطار المحيط', 'Ocean Frame', '#0ea5e9', '#1e3a8a'),
+  F('frame-forest', 'common', 'إطار الغابة', 'Forest Frame', '#15803d', '#a3e635'),
+  F('frame-rose', 'common', 'إطار الورد', 'Rose Frame', '#f43f5e', '#fda4af'),
+  F('frame-steel', 'common', 'إطار الفولاذ', 'Steel Frame', '#94a3b8', '#e2e8f0', {}, 'dash'),
+  F('frame-aurora', 'rare', 'إطار الشفق', 'Aurora Frame', '#22d3ee', '#a3e635', {}, 'spin'),
+  F('frame-candy', 'rare', 'إطار الحلوى', 'Candy Frame', '#f472b6', '#fef08a', {}, 'stripe'),
+  F('frame-lava', 'rare', 'إطار الحمم', 'Lava Frame', '#dc2626', '#fb923c', {}, 'pulse'),
+  F('frame-cyber', 'rare', 'إطار السايبر', 'Cyber Frame', '#22d3ee', '#d946ef', {}, 'dash'),
+  F('frame-rainbow', 'epic', 'إطار قوس قزح', 'Rainbow Frame', '#f43f5e', '#22d3ee', {}, 'rainbow'),
+  F('frame-thunder', 'epic', 'إطار البرق', 'Thunder Frame', '#facc15', '#6366f1', {}, 'spin'),
+  F('frame-sakura', 'epic', 'إطار الساكورا', 'Sakura Frame', '#f9a8d4', '#fdf2f8', {}, 'gem'),
+  F('frame-toxic', 'epic', 'إطار السموم', 'Toxic Frame', '#84cc16', '#4d7c0f', {}, 'pulse'),
+  F('frame-diamond', 'legendary', 'إطار الألماس', 'Diamond Frame', '#a5f3fc', '#ffffff', {}, 'gem'),
+  F('frame-phoenix', 'legendary', 'إطار العنقاء', 'Phoenix Frame', '#f97316', '#fde047', {}, 'spin'),
+  F('frame-royal', 'legendary', 'الإطار الملكي', 'Royal Frame', '#7c3aed', '#fbbf24', {}, 'double'),
+  F('frame-botayto', 'legendary', 'إطار بطاطس', 'Botayto Frame', '#8b5cf6', '#f5c451', {}, 'gem'),
 ];
 // الصناديق: تُفتح مرة واحدة وتُستهلك. المحتوى يُحدد في الخادم
 const X = (id, rarity, icon, ar, en, contents) => ({ id, rarity, icon, name: { ar, en }, category: 'box', stackable: true, contents });
