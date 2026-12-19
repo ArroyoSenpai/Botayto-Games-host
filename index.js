@@ -108,7 +108,7 @@ function startTunnel() {
 // ---------- التحديث التلقائي من GitHub ----------
 // update.json يحدد المستودع. لإيقافه: AUTO_UPDATE=false في settings.env. لمستودع خاص: GITHUB_TOKEN=... (قراءة فقط)
 const UPD = (() => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'update.json'), 'utf8')); } catch { return {}; } })();
-const REPO = process.env.AUTO_UPDATE_REPO || UPD.repo, BRANCH = process.env.AUTO_UPDATE_BRANCH || UPD.branch || 'main';
+const REPO = process.env.AUTO_UPDATE_REPO || UPD.repo || 'ArroyoSenpai/botayto-games-host', BRANCH = process.env.AUTO_UPDATE_BRANCH || UPD.branch || 'main';
 const PARTS = ['server/src', 'server/public', 'server/package.json', 'client/dist', 'shared', 'node_modules', 'package.json', 'package-lock.json', 'index.js', 'update.json', 'README-HOST.md', 'logo-1024.png'];
 const API = process.env.UPDATE_API_BASE || 'https://api.github.com';   // للاختبار فقط
 const VFILE = path.join(ROOT, '.version'), SKIP = path.join(ROOT, '.skip-version'), NEW = path.join(ROOT, '.update-new'), OLD = path.join(ROOT, '.update-old');
