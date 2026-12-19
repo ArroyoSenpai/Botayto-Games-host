@@ -378,15 +378,19 @@ export async function redeem(user, code) {
 }
 
 // ---------- الممر الموسمي ----------
+// المسار المميز: premiumMode = 'vip' (يجي مع اشتراك VIP) | 'coins' (يُشترى بالعملات) | 'both'
+// من اشتراه بالعملات لموسم معيّن يبقى له حتى لو تغيّر الوضع. VIP: مفتوح ما دام الاشتراك فعّال
+const premiumMode = () => (['vip', 'coins', 'both'].includes(cfg().pass.premiumMode) ? cfg().pass.premiumMode : 'vip');
+const premiumVia = (prof, seasonId) => (prof.pass?.[seasonId] === true ? 'bought' : premiumMode() !== 'coins' && vipActive(prof) ? 'vip' : null);
 export async function passView(userId, now = Date.now()) {
   const season = await ensureSeason(now), p = cfg().pass, counters = await store.countersOf(userId), prof = await store.getProfile(userId);
   const sp = counters['sp:' + season.id] ?? 0, tier = Math.min(p.tiers, Math.floor(sp / p.spPerTier));
   const claimed = new Set((await store.claimsOf(userId, 'pass')).map(c => c.key.split(':').slice(1).join(':')));
-  const premium = prof.pass?.[season.id] === true;
+  const via = premiumVia(prof, season.id), premium = !!via;
   const missions = await Promise.all(['d', 'w'].map(async (per) => (await Promise.resolve(missionsFor(userId, per, now))).map(m => ({ id: m.id, period: per, key: m.key, target: m.target, sp: m.sp, coins: m.coins,
     text: { ar: m.ar.replace('{g}', GAMES.find(g => g.id === m.game)?.name.ar ?? ''), en: m.en.replace('{g}', GAMES.find(g => g.id === m.game)?.name.en ?? '') },
     progress: Math.min(m.target, missionProgress(m, per, counters)), claimed: claimed.has(`m:${per}:${m.key}:${m.id}`) }))));
-  return { season, sp, tier, tiers: p.tiers, spPerTier: p.spPerTier, premium, premiumPrice: p.premiumPrice,
+  return { season, sp, tier, tiers: p.tiers, spPerTier: p.spPerTier, premium, premiumVia: via, premiumMode: premiumMode(), vip: vipActive(prof), premiumPrice: p.premiumPrice,
     rewards: Array.from({ length: p.tiers }, (_, i) => { const t = i + 1, r = passReward(t); return { tier: t, free: { ...r.free, item: r.free.item ? pubItem(itemById(r.free.item)) : null, claimed: claimed.has(`${season.id}:${t}:free`) }, premium: { ...r.premium, item: r.premium.item ? pubItem(itemById(r.premium.item)) : null, claimed: claimed.has(`${season.id}:${t}:premium`) } }; }),
     missions: { daily: missions[0], weekly: missions[1] } };
 }
@@ -398,7 +402,7 @@ export async function claimTier(user, tier, track) {
     await op.lockUser(user.id);
     const sp = await op.counter(user.id, 'sp:' + season.id, 0);
     if (Math.floor(sp / p.spPerTier) < t) throw E('tier_locked');
-    if (track === 'premium' && (await op.profile(user.id)).pass?.[season.id] !== true) throw E('premium_required');
+    if (track === 'premium' && !premiumVia(await op.profile(user.id), season.id)) throw E(premiumMode() === 'vip' ? 'vip_required' : 'premium_required');
     if (!(await op.once('pass', `${user.id}:${season.id}:${t}:${track}`, user.id))) throw E('already_claimed');
     if (r.coins) await op.coins(user.id, r.coins, 'pass', `${season.id}:${t}:${track}`);
     let item = null;
@@ -424,10 +428,11 @@ export async function claimMission(user, period, id, now = Date.now()) {
 }
 export async function buyPremium(user) {
   const season = await ensureSeason(), price = cfg().pass.premiumPrice;
+  if (premiumMode() === 'vip') throw E('vip_required');
   return store.txn(async (op) => {
     await op.lockUser(user.id);
     const prof = await op.profile(user.id);
-    if (prof.pass?.[season.id]) throw E('already_owned');
+    if (premiumVia(prof, season.id)) throw E('already_owned');
     const coins = await op.coins(user.id, -price, 'pass_premium', season.id);
     prof.pass = { ...(prof.pass ?? {}), [season.id]: true }; await op.setProfile(user.id, prof);
     return { coins };

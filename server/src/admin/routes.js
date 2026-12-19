@@ -361,6 +361,7 @@ export function mountAdmin(app) {
       set('pass', 'premiumPrice', 1, 10000000), set('pass', 'spPerTier', 10, 100000), set('pass', 'spPlay', 0, 1000), set('pass', 'spWin', 0, 1000), set('pass', 'seasonDays', 1, 365)].every(Boolean);
     if (!okAll) return bad(res, 'bad_value');
     if (b.vip?.enabled !== undefined) n.vip.enabled = !!b.vip.enabled;
+    if (b.pass?.premiumMode !== undefined) { if (!['vip', 'coins', 'both'].includes(b.pass.premiumMode)) return bad(res, 'bad_value'); n.pass.premiumMode = b.pass.premiumMode; }
     for (const [sec, k] of [['levels', 'box'], ['daily7', 'box']]) if (b[sec]?.[k] !== undefined) { if (b[sec][k] && itemById(b[sec][k])?.category !== 'box') return bad(res, 'bad_item'); n[sec][k] = b[sec][k] || null; }
     if (!confirmGate(req, res, 'economy.progression', n, { before: cur, after: n })) return;
     await Platform.saveSection('progression', n); await audit(req, 'economy.progression', null, { before: cur, after: n }); res.json({ ok: true, config: n });

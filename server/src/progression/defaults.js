@@ -3,7 +3,7 @@ export const PROG_DEFAULTS = {
   levels: { coinPerLevel: 40, boxEvery: 5, box: 'box-rare' },
   daily7: { bonusCoins: 100, box: 'box-rare' },
   vip: { enabled: true, price: 3000, days: 30 },
-  pass: { premiumPrice: 1500, tiers: 30, spPerTier: 100, spPlay: 10, spWin: 15, seasonDays: 30 },
+  pass: { premiumMode: 'vip', premiumPrice: 1500, tiers: 30, spPerTier: 100, spPlay: 10, spWin: 15, seasonDays: 30 },
 };
 const O = (id, itemId, price, extra = {}) => ({ id, itemId, price, stock: null, perUser: null, vipOnly: false, active: true, ...extra });
 export const SHOP_DEFAULTS = [
