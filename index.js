@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import https from 'node:https';
+import http from 'node:http';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 import tls from 'node:tls';
@@ -109,13 +110,14 @@ function startTunnel() {
 const UPD = (() => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'update.json'), 'utf8')); } catch { return {}; } })();
 const REPO = process.env.AUTO_UPDATE_REPO || UPD.repo, BRANCH = process.env.AUTO_UPDATE_BRANCH || UPD.branch || 'main';
 const PARTS = ['server/src', 'server/public', 'server/package.json', 'client/dist', 'shared', 'node_modules', 'package.json', 'package-lock.json', 'index.js', 'update.json', 'README-HOST.md', 'logo-1024.png'];
+const API = process.env.UPDATE_API_BASE || 'https://api.github.com';   // للاختبار فقط
 const VFILE = path.join(ROOT, '.version'), SKIP = path.join(ROOT, '.skip-version'), NEW = path.join(ROOT, '.update-new'), OLD = path.join(ROOT, '.update-old');
 const readOr = (f, d = '') => { try { return fs.readFileSync(f, 'utf8').trim(); } catch { return d; } };
 function fetchBuf(url, hops = 0) {
   return new Promise((resolve, reject) => {
     const h = { 'user-agent': 'botayto-updater', accept: url.includes('/commits/') ? 'application/vnd.github.sha' : '*/*' };
     if (process.env.GITHUB_TOKEN && /api\.github\.com/.test(url)) h.authorization = 'Bearer ' + process.env.GITHUB_TOKEN;
-    const req = https.get(url, { headers: h, timeout: 60000 }, (res) => {
+    const req = (url.startsWith('http:') ? http : https).get(url, { headers: h, timeout: 60000 }, (res) => {
       if ([301, 302, 303, 307, 308].includes(res.statusCode) && hops < 6) { res.resume(); return fetchBuf(new URL(res.headers.location, url).href, hops + 1).then(resolve, reject); }
       if (res.statusCode !== 200) { res.resume(); return reject(new Error('HTTP ' + res.statusCode)); }
       const chunks = []; res.on('data', c => chunks.push(c)); res.on('end', () => resolve(Buffer.concat(chunks))); res.on('error', reject);
@@ -161,12 +163,12 @@ function rollback() {
 async function autoUpdate() {
   if (process.env.AUTO_UPDATE === 'false' || !REPO || !/^[\w.-]+\/[\w.-]+$/.test(REPO)) return;
   try {
-    const sha = (await fetchBuf(`https://api.github.com/repos/${REPO}/commits/${encodeURIComponent(BRANCH)}`)).toString().trim();
+    const sha = (await fetchBuf(`${API}/repos/${REPO}/commits/${encodeURIComponent(BRANCH)}`)).toString().trim();
     if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error('رد غير متوقع من GitHub');
     if (sha === readOr(VFILE)) { log(`✔ النسخة محدّثة (${sha.slice(0, 7)})`); return; }
     if (sha === readOr(SKIP)) { log(`⚠️ النسخة ${sha.slice(0, 7)} فشلت سابقاً — تشغيل النسخة الحالية`); return; }
     log(`⬇️  تحديث جديد من GitHub (${sha.slice(0, 7)}) — جاري التنزيل…`);
-    const tgz = await fetchBuf(`https://api.github.com/repos/${REPO}/tarball/${sha}`);
+    const tgz = await fetchBuf(`${API}/repos/${REPO}/tarball/${sha}`);
     fs.rmSync(NEW, { recursive: true, force: true }); fs.mkdirSync(NEW, { recursive: true });
     const n = untar(tgz, NEW);
     if (!fs.existsSync(path.join(NEW, 'server/src/index.js'))) throw new Error('الحزمة لا تحتوي server/src/index.js');
