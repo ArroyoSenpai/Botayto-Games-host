@@ -34,6 +34,8 @@ function draw(st, userId, n) {
   return got;
 }
 const seat = (st) => st.order.filter(p => !st.left.includes(p));
+// آخر حدث + آخر 3 أحداث (تنعرض في نص الطاولة)
+function ev(st, e) { st.event = e; (st.events ??= []).push(e); if (st.events.length > 3) st.events.shift(); }
 function step(st, from, k = 1) {
   const s = seat(st); const i = Math.max(0, s.indexOf(from));
   return s[((i + st.dir * k) % s.length + s.length) % s.length];
@@ -57,7 +59,7 @@ export default {
     const order = shuffle([...players]);
     const st = {
       players: [...players], left: [], options, order, dir: 1, deck: shuffle(makeDeck()), discard: [], hands: Object.fromEntries(players.map(p => [p, []])),
-      color: null, turn: null, drawn: null, pending: 0, called: {}, vulnerable: null, event: null, points: Object.fromEntries(players.map(p => [p, 0])),
+      color: null, turn: null, drawn: null, pending: 0, called: {}, vulnerable: null, event: null, events: [], points: Object.fromEntries(players.map(p => [p, 0])),
       winners: [], reason: null, phase: 'play', deadline: null, phaseMs: 0, plays: 0,
     };
     for (const p of order) draw(st, p, Number(options.hand ?? 7));
@@ -75,14 +77,14 @@ export default {
     if (p?.type === 'call') {
       if (hand.length > 2) return { error: 'not_now' };
       st.called[userId] = true; if (st.vulnerable === userId) st.vulnerable = null;
-      st.event = { type: 'call', by: userId }; return { ok: true };
+      ev(st, { type: 'call', by: userId }); return { ok: true };
     }
     // مسك لاعب نسي ينادي
     if (p?.type === 'catch') {
       const v = st.vulnerable;
       if (!v || v === userId) return { error: 'not_now' };
       draw(st, v, 2); st.vulnerable = null; st.called[v] = false;
-      st.event = { type: 'caught', by: userId, target: v }; return { ok: true };
+      ev(st, { type: 'caught', by: userId, target: v }); return { ok: true };
     }
     if (st.turn !== userId) return { error: 'not_your_turn' };
     if (p?.type === 'play') {
@@ -99,7 +101,7 @@ export default {
       if (hand.length === 1 && !st.called[userId] && !p.call) st.vulnerable = userId;     // نسي ينادي
       if (hand.length === 1 && p.call) st.called[userId] = true;
       if (hand.length !== 1) st.called[userId] = false;
-      st.event = { type: 'play', by: userId, card: { c: card.c, v: card.v }, color: st.color };
+      ev(st, { type: 'play', by: userId, card: { c: card.c, v: card.v }, color: st.color });
       if (!hand.length) { finish(st, userId); return { ok: true, win: true }; }
       let next = step(st, userId);
       if (card.v === 'rev') { st.dir *= -1; next = seat(st).length === 2 ? userId : step(st, userId); }
@@ -114,11 +116,11 @@ export default {
       if (st.drawn) return { error: 'not_now' };
       if (st.vulnerable && st.vulnerable !== userId) st.vulnerable = null; // بدأ اللاعب التالي دوره — فاتت فرصة المسك
       if (st.pending) { // لازم تسحب المكدّس
-        const n = st.pending; draw(st, userId, n); st.pending = 0; st.event = { type: 'drew', by: userId, n };
+        const n = st.pending; draw(st, userId, n); st.pending = 0; ev(st, { type: 'drew', by: userId, n });
         startTurn(st, step(st, userId), now); return { ok: true };
       }
       const [c] = draw(st, userId, 1); st.called[userId] = false;
-      st.event = { type: 'drew', by: userId, n: 1 };
+      ev(st, { type: 'drew', by: userId, n: 1 });
       if (c && playable(c, top, st.color)) { st.drawn = c.id; return { ok: true, playable: true }; }  // يقدر يلعبها أو يمرر
       startTurn(st, step(st, userId), now); return { ok: true, playable: false };
     }
@@ -133,7 +135,7 @@ export default {
     // انتهى الوقت: يسحب تلقائياً ويمرر
     const u = st.turn;
     if (!st.drawn) draw(st, u, st.pending || 1);
-    st.pending = 0; st.event = { type: 'timeout', by: u };
+    st.pending = 0; ev(st, { type: 'timeout', by: u });
     startTurn(st, step(st, u), now); return true;
   },
   playerLeft(st, userId, now) {
@@ -156,7 +158,7 @@ export default {
       counts: Object.fromEntries(st.order.map(u => [u, st.hands[u].length])),
       hand: mine, // أوراقك فقط
       playableIds: myTurn && mine ? mine.filter(c => (st.drawn ? c.id === st.drawn : st.pending ? st.options.stack === 'on' && (c.v === 'd2' || c.v === 'w4') && (c.v === top.v || c.v === 'w4') : playable(c, top, st.color))).map(c => c.id) : [],
-      drawn: myTurn ? st.drawn : null, vulnerable: st.vulnerable, called: st.called, event: st.event, stack: st.options.stack ?? 'off',
+      drawn: myTurn ? st.drawn : null, vulnerable: st.vulnerable, called: st.called, event: st.event, events: st.events ?? [], stack: st.options.stack ?? 'off',
       winners: st.winners, points: st.points, reason: st.reason,
       // في النهاية تنكشف أوراق الجميع
       hands: st.phase === 'finished' ? st.hands : undefined,

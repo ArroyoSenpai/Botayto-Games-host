@@ -161,7 +161,7 @@ export default {
     const team = teamOf(st, userId), master = !!team && st.masters[team] === userId && !st.left.includes(userId), done = st.phase === 'finished';
     return {
       phase: st.phase, deadline: st.deadline, phaseMs: st.phaseMs, players: st.players, left: st.left, points: st.points, winners: st.winners, reason: st.reason,
-      host: st.players[0], started: st.started, teams: st.teams, masters: st.masters, needs: needs(st), ready: ready(st), turn: st.turn,
+      host: st.players[0], lang: st.options.lang ?? 'ar', started: st.started, teams: st.teams, masters: st.masters, needs: needs(st), ready: ready(st), turn: st.turn,
       myTeam: team, amMaster: master, wasMaster: st.wasMaster.includes(userId), clue: st.clue, guessesLeft: st.guessesLeft, winnerTeam: st.winnerTeam,
       marks: st.phase === 'guess' ? st.marks : {},
       cards: st.cards.map(c => ({ word: c.word, revealed: c.revealed, by: c.by ?? null, color: c.revealed || master || done ? c.color : null })),

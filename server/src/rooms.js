@@ -65,9 +65,11 @@ function createRoom({ name, visibility, kind = 'custom', scope, hostId, id }) {
   return room;
 }
 
-function defaultOptions(gameId) {
+// lang: لغة واجهة المضيف — ألعاب الكلمات تبدأ بنفس لغته (يقدر يغيّرها من خيارات الغرفة)
+function defaultOptions(gameId, lang) {
   const o = {};
   for (const [k, spec] of Object.entries(ENGINES[gameId]?.options ?? {})) o[k] = spec.default;
+  if (o.lang !== undefined && ENGINES[gameId].options.lang.values.includes(lang)) o.lang = lang;
   return o;
 }
 
@@ -228,7 +230,7 @@ export function handle(userId, msg) {
       const gate = g ? gameGate(g.id) : (platformSettings().maintenance.enabled ? 'maintenance' : null);
       if (gate) return { error: gate };
       const r = createRoom({ name: msg.name, visibility: msg.visibility, scope: u.scope, hostId: userId });
-      if (g?.status === 'ready' && ENGINES[g.id] && !gameGate(g.id)) { r.gameId = g.id; r.options = defaultOptions(g.id); }
+      if (g?.status === 'ready' && ENGINES[g.id] && !gameGate(g.id)) { r.gameId = g.id; r.options = defaultOptions(g.id, msg.lang); }
       return joinRoom(userId, r);
     }
     case 'room.join': {
@@ -249,7 +251,7 @@ export function handle(userId, msg) {
       const g = getGame(msg.gameId);
       if (!g || g.status !== 'ready' || !ENGINES[g.id]) return { error: 'game_soon' };
       const gate = gameGate(g.id); if (gate) return { error: gate };
-      if (room.gameId !== g.id) { room.gameId = g.id; room.options = defaultOptions(g.id); room.series = {}; room.points = {}; room.players = []; room.selected = []; }
+      if (room.gameId !== g.id) { room.gameId = g.id; room.options = defaultOptions(g.id, msg.lang); room.series = {}; room.points = {}; room.players = []; room.selected = []; }
       room.state = null;
       broadcastRoom(room); broadcastList(room.scope);
       return { ok: true };
