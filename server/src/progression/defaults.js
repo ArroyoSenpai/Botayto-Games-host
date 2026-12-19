@@ -14,11 +14,12 @@ export const SHOP_DEFAULTS = [
   O('s-frame-aurora', 'frame-aurora', 1000), O('s-frame-candy', 'frame-candy', 900), O('s-frame-lava', 'frame-lava', 1000), O('s-frame-cyber', 'frame-cyber', 900),
   O('s-frame-rainbow', 'frame-rainbow', 3000), O('s-frame-thunder', 'frame-thunder', 2800), O('s-frame-sakura', 'frame-sakura', 2600), O('s-frame-toxic', 'frame-toxic', 2600),
   O('s-frame-diamond', 'frame-diamond', 9000), O('s-frame-phoenix', 'frame-phoenix', 9000), O('s-frame-royal', 'frame-royal', 8500), O('s-frame-botayto', 'frame-botayto', 10000),
+  O('s-title-night-hero', 'title-night-hero', 800), O('s-title-point-hunter', 'title-point-hunter', 800), O('s-title-chaos-king', 'title-chaos-king', 2000), O('s-title-mastermind', 'title-mastermind', 2000),
+  O('s-title-unbeatable', 'title-unbeatable', 5000), O('s-title-sultan', 'title-sultan', 6000), O('s-title-server-legend', 'title-server-legend', 5000), O('s-title-potato-king', 'title-potato-king', 15000),
   O('s-neon-ninja', 'neon-ninja', 800, { perUser: 1 }), O('s-moon-fox', 'moon-fox', 800, { perUser: 1 }), O('s-void-samurai', 'void-samurai', 3000, { perUser: 1, stock: 50 }),
 ];
 // ألقاب المستويات
 export const LEVEL_TITLES = [
   { level: 1, id: 'rookie', ar: 'مبتدئ', en: 'Rookie' }, { level: 5, id: 'player', ar: 'لاعب', en: 'Player' }, { level: 10, id: 'pro', ar: 'محترف', en: 'Pro' },
-  { level: 20, id: 'elite', ar: 'نخبة', en: 'Elite' }, { level: 30, id: 'legend', ar: 'أسطورة', en: 'Legend' }, { level: 40, id: 'sultan', ar: 'سلطان الألعاب', en: 'Game Sultan' }, { level: 50, id: 'immortal', ar: 'خالد', en: 'Immortal' },
-  { level: 75, id: 'potato-king', ar: 'ملك البطاطس 🥔', en: 'Potato King 🥔' },
+  { level: 20, id: 'elite', ar: 'نخبة', en: 'Elite' }, { level: 30, id: 'legend', ar: 'أسطورة', en: 'Legend' }, { level: 50, id: 'immortal', ar: 'خالد', en: 'Immortal' },
 ];

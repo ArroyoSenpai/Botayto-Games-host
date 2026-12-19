@@ -26,6 +26,7 @@ export const CATEGORIES = {
   character: { ar: 'شخصيات', en: 'Characters', icon: '🎴' },
   frame: { ar: 'إطارات', en: 'Frames', icon: '🖼️' },
   box: { ar: 'صناديق', en: 'Boxes', icon: '🎁' },
+  title: { ar: 'ألقاب', en: 'Titles', icon: '🏷️' },
 };
 // الإطارات: شكلية فقط وغير قابلة للتكديس (نسخة واحدة لكل لاعب)
 // style: ring (افتراضي) | spin | rainbow | dash | stripe | pulse | gem | double
@@ -60,6 +61,18 @@ export const FRAMES = [
 ];
 // الصناديق: تُفتح مرة واحدة وتُستهلك. المحتوى يُحدد في الخادم
 const X = (id, rarity, icon, ar, en, contents) => ({ id, rarity, icon, name: { ar, en }, category: 'box', stackable: true, contents });
+// الألقاب: تُشترى من المتجر وتظهر تحت اسم اللاعب. نسخة واحدة لكل لاعب وغير قابلة للتداول
+const T = (id, rarity, ar, en) => ({ id, rarity, icon: '🏷️', name: { ar, en }, category: 'title', stackable: false });
+export const TITLES = [
+  T('title-night-hero', 'common', 'بطل السهرة', 'Night Hero'),
+  T('title-point-hunter', 'common', 'صياد النقاط', 'Point Hunter'),
+  T('title-chaos-king', 'rare', 'ملك الفوضى', 'Chaos King'),
+  T('title-mastermind', 'rare', 'العقل المدبر', 'Mastermind'),
+  T('title-unbeatable', 'epic', 'لا يُقهر', 'Unbeatable'),
+  T('title-sultan', 'epic', 'سلطان الألعاب', 'Game Sultan'),
+  T('title-server-legend', 'epic', 'أسطورة السيرفر', 'Server Legend'),
+  T('title-potato-king', 'legendary', 'ملك البطاطس 🥔', 'Potato King 🥔'),
+];
 export const BOXES = [
   X('box-basic', 'common', '📦', 'صندوق عادي', 'Basic Box', { pool: 'character', rates: { common: 70, rare: 25, epic: 5, legendary: 0 }, coins: [20, 60] }),
   X('box-rare', 'rare', '🎁', 'صندوق نادر', 'Rare Box', { pool: 'character', rates: { common: 30, rare: 50, epic: 17, legendary: 3 }, coins: [50, 150] }),
@@ -69,7 +82,7 @@ let CUSTOM = [];
 /** عناصر أضافتها الإدارة (تُحفظ في قاعدة البيانات) */
 export function setCustomItems(list) { CUSTOM = Array.isArray(list) ? list : []; }
 export const customItems = () => CUSTOM;
-export const allItems = () => [...ITEMS, ...FRAMES, ...BOXES, ...CUSTOM];
+export const allItems = () => [...ITEMS, ...FRAMES, ...TITLES, ...BOXES, ...CUSTOM];
 export const itemById = (id) => allItems().find(i => i.id === id);
 /** شخصيات السحب = المدمجة + المخصصة من فئة الشخصيات */
 export const gachaPool = () => [...ITEMS, ...CUSTOM.filter(i => i.category === 'character' && !i.disabled)];

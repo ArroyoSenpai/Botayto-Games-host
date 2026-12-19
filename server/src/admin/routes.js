@@ -13,7 +13,7 @@ import { cleanText } from '../engines/framework/social.js';
 import * as Prog from '../progression/service.js';
 import { DISCORD_API } from '../config.js';
 import { validateGacha, GACHA_DEFAULTS, ECON_DEFAULTS } from '../economy/gacha.js';
-import { ITEMS, FRAMES, BOXES, RARITY_INFO, CATEGORIES as ITEM_CATS, itemById, gachaPool, allItems } from '../economy/items.js';
+import { ITEMS, FRAMES, TITLES, BOXES, RARITY_INFO, CATEGORIES as ITEM_CATS, itemById, gachaPool, allItems } from '../economy/items.js';
 import { achievements } from '../progression/achievements.js';
 
 const { DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET } = process.env;
@@ -313,17 +313,17 @@ export function mountAdmin(app) {
     if (!confirmGate(req, res, 'shop.edit', out, { offers: out.length })) return;
     await Platform.saveSection('shop', { offers: out, defaultsSeen: Platform.defaultOfferIds() }); await audit(req, 'shop.edit', null, { offers: out.length }); res.json({ ok: true, offers: out });
   });
-  api.get('/economy/items', P('economy.view'), (req, res) => res.json({ builtin: [...ITEMS, ...FRAMES, ...BOXES].map(i => Prog.pubItem(i)), custom: Platform.settings().items.list, categories: ITEM_CATS, rarities: RARITY_INFO }));
+  api.get('/economy/items', P('economy.view'), (req, res) => res.json({ builtin: [...ITEMS, ...FRAMES, ...TITLES, ...BOXES].map(i => Prog.pubItem(i)), custom: Platform.settings().items.list, categories: ITEM_CATS, rarities: RARITY_INFO }));
   api.put('/economy/items', P('economy.edit'), async (req, res) => {
     const list = Array.isArray(req.body?.list) ? req.body.list : null; if (!list || list.length > 200) return bad(res, 'bad_item');
-    const builtin = new Set([...ITEMS, ...FRAMES, ...BOXES].map(i => i.id)), seen = new Set(), out = [];
+    const builtin = new Set([...ITEMS, ...FRAMES, ...TITLES, ...BOXES].map(i => i.id)), seen = new Set(), out = [];
     const hex = /^#[0-9a-f]{6}$/i;
     for (const i of list) {
       const id = String(i.id ?? ''), cat = String(i.category ?? '');
-      if (!/^c-[a-z0-9-]{2,30}$/.test(id) || builtin.has(id) || seen.has(id) || !['character', 'frame'].includes(cat) || !RAR.includes(i.rarity)) return bad(res, 'bad_item');
+      if (!/^c-[a-z0-9-]{2,30}$/.test(id) || builtin.has(id) || seen.has(id) || !['character', 'frame', 'title'].includes(cat) || !RAR.includes(i.rarity)) return bad(res, 'bad_item');
       const icon = cleanText(i.icon, 8), name = txt2(i.name, 40);
       if (!icon || (!name.ar && !name.en)) return bad(res, 'bad_item');
-      const it = { id, category: cat, rarity: i.rarity, icon, name: { ar: name.ar || name.en, en: name.en || name.ar }, stackable: cat !== 'frame', disabled: !!i.disabled };
+      const it = { id, category: cat, rarity: i.rarity, icon, name: { ar: name.ar || name.en, en: name.en || name.ar }, stackable: cat === 'character', disabled: !!i.disabled };
       if (cat === 'character') { const pw = int(i.power ?? 10, 1, 999); if (pw === null) return bad(res, 'bad_item'); it.power = pw; }
       if (cat === 'frame') { if (!hex.test(i.frame?.c1 ?? '') || !hex.test(i.frame?.c2 ?? '')) return bad(res, 'bad_item'); it.frame = { c1: i.frame.c1, c2: i.frame.c2, glow: ['epic', 'legendary'].includes(i.rarity) }; }
       seen.add(id); out.push(it);

@@ -203,9 +203,10 @@ export async function profileView(viewerId, userId) {
   const lv = levelOf(u.xp), eq = prof.equipped ?? {};
   const frame = eq.frame && itemById(eq.frame)?.category === 'frame' ? itemById(eq.frame) : null;
   const ach = await store.claimsOf(userId, 'ach'), unlocked = new Set(ach.map(a => a.key.split(':').slice(1).join(':')));
-  const title = (eq.title && titlesFor(lv.level, unlocked).find(t => t.id === eq.title)) || titleForLevel(lv.level);
+  const owned = eq.title?.startsWith('title-') || eq.title?.startsWith('c-') ? await store.inventory(userId) : [];
+  const title = (eq.title && titlesFor(lv.level, unlocked, owned).find(t => t.id === eq.title)) || titleForLevel(lv.level);
   const vip = vipActive(prof);
-  const base = { id: u.id, name: u.global_name || u.username, avatar: u.avatar, level: lv, title: { id: title.id, ar: title.ar ?? title.name?.ar, en: title.en ?? title.name?.en },
+  const base = { id: u.id, name: u.global_name || u.username, avatar: u.avatar, level: lv, title: { id: title.id, ar: title.ar ?? title.name?.ar, en: title.en ?? title.name?.en, rarity: title.rarity ?? null },
     frame: frame ? { id: frame.id, ...frame.frame } : null, vip, vipUntil: self ? prof.vipUntil ?? null : undefined, accent: vip ? prof.accent ?? null : null, self };
   if (privacy.hideProfile && !self) return { ...base, private: true };
   const counters = await store.countersOf(userId);
@@ -226,15 +227,16 @@ export async function profileView(viewerId, userId) {
     settings: self ? privacy : undefined, equipped: self ? eq : undefined };
 }
 export const pubItem = (i) => i && ({ id: i.id, icon: i.icon, name: i.name, rarity: i.rarity, category: i.category, stackable: i.stackable, power: i.power, frame: i.frame, vipOnly: i.vipOnly, passOnly: i.passOnly, contents: i.contents ? { pool: i.contents.pool, rates: i.contents.rates, coins: i.contents.coins } : undefined });
-function titlesFor(level, unlocked) {
+function titlesFor(level, unlocked, inv = []) {
   const t = LEVEL_TITLES.filter(x => level >= x.level).map(x => ({ id: x.id, ar: x.ar, en: x.en, from: 'level' }));
+  for (const id of new Set(inv.map(i => i.itemId))) { const it = itemById(id); if (it?.category === 'title' && !it.disabled) t.push({ id: it.id, ar: it.name.ar, en: it.name.en, rarity: it.rarity, from: 'shop' }); }
   for (const a of achievements()) if (unlocked.has(a.id) && ['epic', 'legendary'].includes(a.rarity)) t.push({ id: 'ach-' + a.id, ar: a.name.ar, en: a.name.en, from: 'achievement' });
   return t;
 }
 export async function myEquipables(userId) {
   const u = await store.getUser(userId), ach = await store.claimsOf(userId, 'ach'), unlocked = new Set(ach.map(a => a.key.split(':').slice(1).join(':')));
   const inv = await store.inventory(userId);
-  return { titles: titlesFor(levelOf(u.xp).level, unlocked), frames: [...new Set(inv.filter(i => itemById(i.itemId)?.category === 'frame').map(i => i.itemId))].map(id => pubItem(itemById(id))),
+  return { titles: titlesFor(levelOf(u.xp).level, unlocked, inv), frames: [...new Set(inv.filter(i => itemById(i.itemId)?.category === 'frame').map(i => i.itemId))].map(id => pubItem(itemById(id))),
     characters: inv.filter(i => itemById(i.itemId)?.category === 'character').map(i => ({ invId: i.id, ...pubItem(itemById(i.itemId)) })), badges: achievements().filter(a => unlocked.has(a.id)).map(a => ({ id: a.id, icon: a.icon, name: a.name })) };
 }
 export async function updateSettings(user, b) {
