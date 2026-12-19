@@ -1,32 +1,16 @@
 // خدمة الاقتصاد: كل القواعد هنا في الخادم (أسعار، رسوم، حدود، صلاحيات الملكية)
 import { store } from '../store.js';
 import * as Platform from '../platform.js';
-import { roll } from './gacha.js';
-import { gachaPool, allItems, RARITY_INFO, CATEGORIES, itemById } from './items.js';
+import { allItems, RARITY_INFO, CATEGORIES, itemById } from './items.js';
 import * as Prog from '../progression/service.js';
 
 const E = (code, extra = {}) => Object.assign(new Error(code), { code, ...extra });
 const int = (v, min, max) => { const n = Number(v); return Number.isInteger(n) && n >= min && n <= max ? n : null; };
-const gcfg = () => Platform.settings().gacha;
 const mcfg = () => Platform.settings().market;
 const guard = (u) => { if (!u || (u.guest && process.env.ECON_ALLOW_GUEST !== 'true')) throw E('guest'); };
 
 export function catalog() {
-  const g = gcfg();
-  const pool = new Set(gachaPool().map(i => i.id));
-  return { items: allItems().filter(i => !i.disabled).map(i => ({ ...Prog.pubItem(i), inGacha: pool.has(i.id) && !g.disabledItems.includes(i.id) })), rarities: RARITY_INFO, categories: CATEGORIES,
-    gacha: { enabled: g.enabled, cost: g.cost, tenCost: g.tenCost, rates: g.rates, pityEpic: g.pityEpic, pityLegendary: g.pityLegendary }, market: mcfg() };
-}
-
-export async function pull(user, n) {
-  guard(user);
-  const g = gcfg();
-  if (!g.enabled) throw E('gacha_disabled');
-  if (n !== 1 && n !== 10) throw E('bad_amount');
-  const cost = n === 10 ? g.tenCost : g.cost;
-  const r = await store.gachaPull(user.id, { n, cost, roll: (pity) => roll(g, pity, n) });
-  await Prog.afterPull(user.id, r.items, n).catch(e => console.error('[prog pull]', e));
-  return { ...r, coins: (await store.getUser(user.id))?.coins ?? r.coins };
+  return { items: allItems().filter(i => !i.disabled).map(i => Prog.pubItem(i)), rarities: RARITY_INFO, categories: CATEGORIES, market: mcfg() };
 }
 
 export async function list(user, invId, price) {

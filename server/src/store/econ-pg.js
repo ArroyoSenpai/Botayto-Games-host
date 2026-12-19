@@ -7,8 +7,6 @@ CREATE INDEX IF NOT EXISTS inventory_owner ON inventory(owner);
 CREATE TABLE IF NOT EXISTS listings (id SERIAL PRIMARY KEY, seller TEXT NOT NULL, inv_id BIGINT NOT NULL, item_id TEXT NOT NULL, price INTEGER NOT NULL CHECK (price > 0), status TEXT NOT NULL DEFAULT 'open', buyer TEXT, fee INTEGER, at TIMESTAMPTZ NOT NULL DEFAULT now(), closed_at TIMESTAMPTZ);
 CREATE TABLE IF NOT EXISTS auctions (id SERIAL PRIMARY KEY, seller TEXT NOT NULL, inv_id BIGINT NOT NULL, item_id TEXT NOT NULL, start INTEGER NOT NULL, bid INTEGER NOT NULL DEFAULT 0, bidder TEXT, bids INTEGER NOT NULL DEFAULT 0, ends_at BIGINT NOT NULL, status TEXT NOT NULL DEFAULT 'open', fee INTEGER, at TIMESTAMPTZ NOT NULL DEFAULT now(), closed_at TIMESTAMPTZ);
 CREATE TABLE IF NOT EXISTS trades (id SERIAL PRIMARY KEY, from_id TEXT NOT NULL, to_id TEXT NOT NULL, give_items BIGINT[] NOT NULL, give_coins INTEGER NOT NULL DEFAULT 0, want_items BIGINT[] NOT NULL, want_coins INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'open', at TIMESTAMPTZ NOT NULL DEFAULT now(), expires_at BIGINT NOT NULL, closed_at TIMESTAMPTZ);
-CREATE TABLE IF NOT EXISTS gacha_pity (user_id TEXT PRIMARY KEY, since_epic INTEGER NOT NULL DEFAULT 0, since_legendary INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE IF NOT EXISTS gacha_pulls (id BIGSERIAL PRIMARY KEY, user_id TEXT NOT NULL, n INTEGER NOT NULL, cost INTEGER NOT NULL, items JSONB NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now());
 `;
 const iso = (v) => (v instanceof Date ? v.toISOString() : v == null ? null : typeof v === 'string' && /^\d+$/.test(v) ? new Date(Number(v)).toISOString() : typeof v === 'number' ? new Date(v).toISOString() : v);
 const pubInv = (r) => r && ({ id: String(r.id), itemId: r.item_id, owner: r.owner, lock: r.lock ?? null, at: iso(r.at) });
@@ -52,21 +50,7 @@ export function econPg(base) {
       if (!r.rowCount) throw E((await q('SELECT 1 FROM inventory WHERE id=$1', [invId])).rowCount ? 'locked' : 'not_found');
       return true;
     },
-    async getPity(userId) { const r = (await q('SELECT since_epic, since_legendary FROM gacha_pity WHERE user_id=$1', [userId])).rows[0]; return { sinceEpic: r?.since_epic ?? 0, sinceLegendary: r?.since_legendary ?? 0 }; },
 
-    async gachaPull(userId, { n, cost, roll }) {
-      return tx(async (c) => {
-        const bal = await lockUsers(c, [userId]);
-        if (bal[userId] < cost) throw E('insufficient');
-        const pr = (await c.query('SELECT since_epic, since_legendary FROM gacha_pity WHERE user_id=$1 FOR UPDATE', [userId])).rows[0];
-        const r = roll({ sinceEpic: pr?.since_epic ?? 0, sinceLegendary: pr?.since_legendary ?? 0 });
-        const left = await coins(c, userId, -cost, 'gacha', `x${n}`);
-        const { rows } = await c.query(`INSERT INTO inventory (item_id, owner, src) SELECT x, $2, 'gacha' FROM unnest($1::text[]) AS x RETURNING *`, [r.items, userId]);
-        await c.query(`INSERT INTO gacha_pity (user_id, since_epic, since_legendary) VALUES ($1,$2,$3) ON CONFLICT (user_id) DO UPDATE SET since_epic=$2, since_legendary=$3`, [userId, r.pity.sinceEpic, r.pity.sinceLegendary]);
-        await c.query('INSERT INTO gacha_pulls (user_id, n, cost, items) VALUES ($1,$2,$3,$4)', [userId, n, cost, JSON.stringify(r.items)]);
-        return { items: rows.map(pubInv), pity: r.pity, coins: left };
-      });
-    },
 
     async listItem(userId, invId, price, maxListings) {
       return tx(async (c) => {
@@ -218,16 +202,12 @@ export function econPg(base) {
     },
     async econStats() {
       const { rows: [r] } = await q(`SELECT (SELECT COUNT(*)::int FROM inventory) items,
-        (SELECT COALESCE(SUM(n),0)::int FROM gacha_pulls WHERE at > now() - interval '24 hours') "pulls24h", (SELECT COALESCE(SUM(cost),0)::int FROM gacha_pulls WHERE at > now() - interval '24 hours') "gachaSpent24h",
         (SELECT COUNT(*)::int FROM listings WHERE status='open') "openListings", (SELECT COUNT(*)::int FROM auctions WHERE status='open') "openAuctions", (SELECT COUNT(*)::int FROM trades WHERE status='open') "openTrades",
         (SELECT COUNT(*)::int FROM listings WHERE status='sold' AND closed_at > now() - interval '24 hours') "sold24h",
         (SELECT COALESCE(SUM(fee),0)::int FROM (SELECT fee FROM listings WHERE status='sold' AND closed_at > now() - interval '24 hours' UNION ALL SELECT fee FROM auctions WHERE status='sold' AND closed_at > now() - interval '24 hours') x) "fees24h"`);
       const by = (await q('SELECT item_id, COUNT(*)::int n FROM inventory GROUP BY item_id')).rows;
       return { ...r, byItem: Object.fromEntries(by.map(b => [b.item_id, b.n])) };
     },
-    async recentPulls(limit = 50) {
-      const { rows } = await q(`SELECT p.*, COALESCE(u.global_name, u.username) name FROM gacha_pulls p LEFT JOIN users u ON u.id=p.user_id ORDER BY p.id DESC LIMIT $1`, [limit]);
-      return rows.map(p => ({ user: p.user_id, name: p.name, n: p.n, cost: p.cost, items: p.items, at: iso(p.at) }));
-    },
+
   };
 }

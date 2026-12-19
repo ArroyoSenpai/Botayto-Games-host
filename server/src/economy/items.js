@@ -85,4 +85,3 @@ export const customItems = () => CUSTOM;
 export const allItems = () => [...ITEMS, ...FRAMES, ...TITLES, ...BOXES, ...CUSTOM];
 export const itemById = (id) => allItems().find(i => i.id === id);
 /** شخصيات السحب = المدمجة + المخصصة من فئة الشخصيات */
-export const gachaPool = () => [...ITEMS, ...CUSTOM.filter(i => i.category === 'character' && !i.disabled)];

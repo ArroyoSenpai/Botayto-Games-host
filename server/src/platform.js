@@ -1,7 +1,7 @@
 // حالة المنصة التي تتحكم بها لوحة الإدارة: الإعدادات، الألعاب، الاقتصاد، الصيانة، الفعاليات.
 // تُخزَّن في قاعدة البيانات وتُحفظ نسخة في الذاكرة للقراءة السريعة أثناء اللعب.
 import { store, REWARD } from './store.js';
-import { GACHA_DEFAULTS, ECON_DEFAULTS } from './economy/gacha.js';
+import { ECON_DEFAULTS } from './economy/defaults.js';
 import { PROG_DEFAULTS, SHOP_DEFAULTS } from './progression/defaults.js';
 import { setCustomItems } from './economy/items.js';
 
@@ -9,7 +9,6 @@ const w = (ar, en) => ({ ar, en });
 export const DEFAULTS = {
   platform: { name: 'Botayto Games', logo: null, colors: { brand: '#7c3aed', brand2: '#ec4899' }, defaultLang: 'ar', langs: ['ar', 'en'] },
   economy: { ...REWARD, daily: { base: 25, streakBonus: 10, maxStreak: 7 }, suspiciousThreshold: 2000 },
-  gacha: { ...GACHA_DEFAULTS },
   progression: structuredClone(PROG_DEFAULTS),
   shop: { offers: SHOP_DEFAULTS },
   items: { list: [] },

@@ -57,7 +57,6 @@ const MISSIONS = {
     { id: 'play3', metric: 'plays', target: 3, sp: 50, coins: 30, ar: 'العب 3 مباريات', en: 'Play 3 matches' },
     { id: 'win1', metric: 'wins', target: 1, sp: 60, coins: 40, ar: 'افز بمباراة', en: 'Win a match' },
     { id: 'win3', metric: 'wins', target: 3, sp: 120, coins: 80, ar: 'افز 3 مباريات', en: 'Win 3 matches' },
-    { id: 'pull1', metric: 'pulls', target: 1, sp: 40, coins: 20, ar: 'اسحب شخصية', en: 'Make a pull' },
     { id: 'daily', metric: 'daily', target: 1, sp: 30, coins: 20, ar: 'استلم المكافأة اليومية', en: 'Claim the daily reward' },
     { id: 'game', metric: 'game', target: 2, sp: 70, coins: 40, ar: 'العب {g} مرتين', en: 'Play {g} twice' },
   ],
@@ -66,7 +65,6 @@ const MISSIONS = {
     { id: 'win10', metric: 'wins', target: 10, sp: 400, coins: 200, ar: 'افز 10 مباريات', en: 'Win 10 matches' },
     { id: 'games4', metric: 'games', target: 4, sp: 300, coins: 150, ar: 'العب 4 ألعاب مختلفة', en: 'Play 4 different games' },
     { id: 'market1', metric: 'deals', target: 1, sp: 200, coins: 100, ar: 'أكمل بيعاً أو تبادلاً', en: 'Complete a sale or trade' },
-    { id: 'pulls10', metric: 'pulls', target: 10, sp: 250, coins: 100, ar: 'اسحب 10 شخصيات', en: 'Make 10 pulls' },
   ],
 };
 const roomGames = () => GAMES.filter(g => ENGINES[g.id] && g.status === 'ready' && !g.page && g.id !== 'sync-test').map(g => g.id);
@@ -114,7 +112,7 @@ async function levelRewards(op, userId) {
 async function statsFor(userId, counters) {
   const u = await store.getUser(userId), inv = await store.inventory(userId);
   const chars = new Set(inv.filter(i => itemById(i.itemId)?.category === 'character').map(i => i.itemId));
-  return { c: counters, level: levelOf(u?.xp ?? 0).level, uniqueChars: chars.size, uniqueBase: ITEMS.filter(i => chars.has(i.id)).length,
+  return { c: counters, level: levelOf(u?.xp ?? 0).level, uniqueChars: chars.size, legendaryChars: [...chars].filter(id => itemById(id)?.rarity === 'legendary').length, uniqueBase: ITEMS.filter(i => chars.has(i.id)).length,
     gamesPlayed: Object.keys(counters).filter(k => k.startsWith('plays:g:')).length };
 }
 async function checkAchievements(userId) {
@@ -164,15 +162,6 @@ export async function afterMatch({ gameId, players, winners = [], draw, meta = {
     });
     await settle(id);
   }
-}
-export async function afterPull(userId, items, n) {
-  const leg = items.filter(i => itemById(i.itemId)?.rarity === 'legendary').length;
-  await store.txn(async (op) => {
-    await op.counter(userId, 'pulls', n); await bumpPeriod(op, userId, 'pulls', n);
-    if (leg) await op.counter(userId, 'legendaries', leg);
-    if (leg && n === 1) await op.counter(userId, 'luckyPull', 1);
-  });
-  return settle(userId);
 }
 export async function afterDeal(userId, kind /* trades | sales */) {
   await store.txn(async (op) => { await op.counter(userId, kind, 1); await bumpPeriod(op, userId, 'deals', 1); });

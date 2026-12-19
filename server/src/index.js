@@ -190,7 +190,7 @@ app.post('/api/report', auth, async (req, res) => {
 });
 
 // ---------- اقتصاد المجموعة الثالثة: الجاتشا والمقتنيات والسوق والمزادات والتبادل ----------
-const ECON_ERR = { insufficient: 400, not_open: 409, items_changed: 409, locked: 409, already_top: 409, not_owner: 403, guest: 403, gacha_disabled: 403, market_disabled: 403 };
+const ECON_ERR = { insufficient: 400, not_open: 409, items_changed: 409, locked: 409, already_top: 409, not_owner: 403, guest: 403, market_disabled: 403 };
 const econ = (fn) => async (req, res) => {
   if (req.method !== 'GET' && !rateLimit('econ:' + req.user.id, 40, 60000)) return res.status(429).json({ error: 'rate_limited' });
   try { res.json({ ok: true, ...(await fn(req, res)) }); }
@@ -202,12 +202,11 @@ const econ = (fn) => async (req, res) => {
 const marketOn = () => { if (Platform.settings().market.enabled === false) throw Object.assign(new Error('market_disabled'), { code: 'market_disabled' }); };
 app.get('/api/econ/catalog', (_req, res) => res.json(Econ.catalog()));
 app.get('/api/econ/me', auth, econ(async (req) => {
-  const [inventory, pity, u, listings, trades] = await Promise.all([store.inventory(req.user.id), store.getPity(req.user.id), store.getUser(req.user.id), store.listListings({ seller: req.user.id, status: 'open' }), store.listTrades({ userId: req.user.id, status: 'open' })]);
-  return { inventory, pity, coins: u?.coins ?? 0, listings, trades };
+  const [inventory, u, listings, trades] = await Promise.all([store.inventory(req.user.id), store.getUser(req.user.id), store.listListings({ seller: req.user.id, status: 'open' }), store.listTrades({ userId: req.user.id, status: 'open' })]);
+  return { inventory, coins: u?.coins ?? 0, listings, trades };
 }));
 app.get('/api/econ/inventory/:id', auth, econ(async (req) => ({ inventory: (await store.inventory(String(req.params.id))).filter(i => !i.lock) })));
 app.get('/api/econ/market', auth, econ(async () => ({ listings: await store.listListings({ status: 'open', limit: 200 }), auctions: await store.listAuctions({ status: 'open', limit: 200 }) })));
-app.post('/api/econ/pull', auth, econ(async (req) => Econ.pull(req.user, Number(req.body?.n))));
 app.post('/api/econ/list', auth, econ(async (req) => { marketOn(); return Econ.list(req.user, req.body?.invId, req.body?.price); }));
 app.post('/api/econ/buy', auth, econ(async (req) => { marketOn(); const r = await Econ.buy(req.user, req.body?.listingId); return r; }));
 app.post('/api/econ/unlist', auth, econ(async (req) => ({ done: await Econ.unlist(req.user, req.body?.listingId) })));

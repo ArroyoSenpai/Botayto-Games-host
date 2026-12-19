@@ -5,9 +5,6 @@ const G = (id, color, minPlayers, maxPlayers, duration, name, tagline, descripti
   ({ id, category: 'economy', status: 'ready', color, addedAt: '2026-12-19', minPlayers, maxPlayers, duration, name, tagline, description, howTo, cover: `/covers/${id}.svg`, group: 3, ...extra });
 
 export const GROUP3 = [
-  G('gacha', '#a855f7', 1, 1, 2, w('جمع الشخصيات', 'Character Gacha'), w('اسحب، اجمع، وتباهى', 'Pull, collect, show off'),
-    w('اصرف عملاتك لسحب شخصيات أصلية بأربع درجات ندرة. النسب معلنة وثابتة في الخادم، ومع ضمان: ملحمي كل 10 سحبات وأسطوري مضمون عند 60.', 'Spend coins to pull original characters in four rarities. Rates are published and enforced on the server, with pity: epic every 10 pulls and a guaranteed legendary at 60.'),
-    w(['سحبة واحدة أو 10 سحبات (أرخص)', 'النسب معروضة في الصفحة', 'المكررات تقدر تبيعها أو تبادلها'], ['Single pull or 10-pull (cheaper)', 'Rates are shown on the page', 'Sell or trade your duplicates']), { page: 'collection' }),
   G('trading', '#14b8a6', 2, 2, 3, w('التبادل', 'Trading'), w('بادل شخصياتك مع لاعبين آخرين', 'Swap characters with other players'),
     w('اعرض على لاعب آخر شخصيات و/أو عملات مقابل شخصياته. لا شيء ينتقل إلا إذا وافق، والتبادل يتم دفعة واحدة على الخادم — لا يمكن أن يأخذ طرف دون الآخر.', 'Offer another player characters and/or coins for theirs. Nothing moves until they accept, and the swap happens in one step on the server — nobody can take without giving.'),
     w(['اختر لاعباً واعرض عليه', 'العرض ينتهي بعد 24 ساعة', 'الشخصيات المعروضة تُقفل حتى الرد'], ['Pick a player and make an offer', 'Offers expire after 24 hours', 'Offered characters are locked until answered']), { page: 'trades' }),

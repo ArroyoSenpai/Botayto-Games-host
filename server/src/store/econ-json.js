@@ -6,7 +6,7 @@ const name = (u) => u?.global_name || u?.username || '—';
 
 export function econJson(base) {
   const C = base._ctx;
-  const D = () => { const db = C.db; db.inv ??= {}; db.listings ??= []; db.auctions ??= []; db.trades ??= []; db.pity ??= {}; db.ids ??= {}; db.pulls ??= []; return db; };
+  const D = () => { const db = C.db; db.inv ??= {}; db.listings ??= []; db.auctions ??= []; db.trades ??= []; db.ids ??= {}; return db; };
   const nextId = (k) => { const db = D(); db.ids[k] = (db.ids[k] ?? 0) + 1; return db.ids[k]; };
   const user = (id) => { const u = C.db.users[id]; if (!u) throw E('not_found'); return u; };
   const ledger = (u, delta, reason, ref) => { C.db.ledger.push({ user: u.id, delta, reason, ref: ref == null ? null : String(ref), balance: u.coins, at: Date.now() }); if (C.db.ledger.length > 50000) C.db.ledger.splice(0, C.db.ledger.length - 50000); };
@@ -25,18 +25,6 @@ export function econJson(base) {
       const id = nextId('inv'); D().inv[id] = { id, itemId, owner: userId, lock: null, at: Date.now(), src: reason }; C.save(); return pub(D().inv[id]);
     },
     async removeItem(invId) { const it = D().inv[invId]; if (!it) throw E('not_found'); if (it.lock) throw E('locked'); delete D().inv[invId]; C.save(); return true; },
-    async getPity(userId) { return D().pity[userId] ?? { sinceEpic: 0, sinceLegendary: 0 }; },
-    // ---------- الجاتشا ----------
-    async gachaPull(userId, { n, cost, roll }) {
-      const u = user(userId);
-      if (u.coins < cost) throw E('insufficient');
-      const r = roll(D().pity[userId]);                       // عشوائية الخادم فقط
-      coins(u, -cost, 'gacha', `x${n}`);
-      const got = r.items.map(itemId => { const id = nextId('inv'); D().inv[id] = { id, itemId, owner: userId, lock: null, at: Date.now(), src: 'gacha' }; return pub(D().inv[id]); });
-      D().pity[userId] = r.pity;
-      D().pulls.push({ user: userId, n, cost, items: r.items, at: Date.now() }); if (D().pulls.length > 20000) D().pulls.splice(0, 5000);
-      C.save(); return { items: got, pity: r.pity, coins: u.coins };
-    },
     // ---------- السوق ----------
     async listItem(userId, invId, price, maxListings) {
       if (D().listings.filter(l => l.seller === userId && l.status === 'open').length >= maxListings) throw E('too_many');
@@ -162,11 +150,9 @@ export function econJson(base) {
     async econStats() {
       const db = D(), since = Date.now() - 86400000, byItem = {};
       for (const i of Object.values(db.inv)) byItem[i.itemId] = (byItem[i.itemId] ?? 0) + 1;
-      const pulls = db.pulls.filter(p => p.at >= since);
-      return { items: Object.keys(db.inv).length, byItem, pulls24h: pulls.reduce((s, p) => s + p.n, 0), gachaSpent24h: pulls.reduce((s, p) => s + p.cost, 0),
+      return { items: Object.keys(db.inv).length, byItem,
         openListings: db.listings.filter(l => l.status === 'open').length, openAuctions: db.auctions.filter(a => a.status === 'open').length, openTrades: db.trades.filter(t => t.status === 'open').length,
         sold24h: db.listings.filter(l => l.status === 'sold' && l.closedAt >= since).length, fees24h: [...db.listings, ...db.auctions].filter(x => x.status === 'sold' && x.closedAt >= since).reduce((s, x) => s + (x.fee ?? 0), 0) };
     },
-    async recentPulls(limit = 50) { return D().pulls.slice(-limit).reverse().map(p => ({ ...p, at: new Date(p.at).toISOString(), name: name(C.db.users[p.user]) })); },
   };
 }

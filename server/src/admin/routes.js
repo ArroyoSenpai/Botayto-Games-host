@@ -12,8 +12,8 @@ import { OWNER_IDS, RANK, ROLES, can, permsFor, roleOf, createSession, destroySe
 import { cleanText } from '../engines/framework/social.js';
 import * as Prog from '../progression/service.js';
 import { DISCORD_API } from '../config.js';
-import { validateGacha, GACHA_DEFAULTS, ECON_DEFAULTS } from '../economy/gacha.js';
-import { ITEMS, FRAMES, TITLES, BOXES, RARITY_INFO, CATEGORIES as ITEM_CATS, itemById, gachaPool, allItems } from '../economy/items.js';
+import { ECON_DEFAULTS } from '../economy/defaults.js';
+import { ITEMS, FRAMES, TITLES, BOXES, RARITY_INFO, CATEGORIES as ITEM_CATS, itemById, allItems } from '../economy/items.js';
 import { achievements } from '../progression/achievements.js';
 
 const { DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET } = process.env;
@@ -138,7 +138,7 @@ export function mountAdmin(app) {
       store.listWarnings(id), store.getBan(id), store.getDaily(id), roleOf(id), store.listReports({})]);
     res.json({ user: { id: u.id, name: u.global_name || u.username, username: u.username, avatar: u.avatar, guest: u.guest, first_seen: u.first_seen, last_seen: u.last_seen },
       wallet: { coins: u.coins, xp: u.xp }, level: levelOf(u.xp), stats: u.stats, ledger, matches, warnings, ban, daily, role,
-      reports: reports.filter(r => r.target === id).slice(0, 20), inventory: { available: true, items: await store.inventory(id) }, pity: await store.getPity(id) });
+      reports: reports.filter(r => r.target === id).slice(0, 20), inventory: { available: true, items: await store.inventory(id) } });
   });
   api.post('/users/:id/wallet', P('wallet.adjust'), limiter('wallet', 30, 60000), async (req, res) => {
     const id = String(req.params.id), coins = int(req.body?.coins ?? 0, -1e7, 1e7), xp = int(req.body?.xp ?? 0, -1e7, 1e7), reason = cleanText(req.body?.reason, 200);
@@ -255,7 +255,7 @@ export function mountAdmin(app) {
   api.get('/economy', P('economy.view'), async (req, res) => {
     const eco = Platform.settings().economy;
     res.json({ config: eco, totals: await store.overview(), ledger: await (async () => { const l = await store.listLedger({ limit: 60 }); const n = await nameMap(l.map(x => x.user)); return l.map(x => ({ ...x, name: n[x.user] })); })(), suspicious: await store.suspicious({ threshold: eco.suspiciousThreshold ?? 2000 }),
-      multiplierNow: Platform.multiplierFor(null), modules: { gacha: true, inventory: true, marketplace: true, trading: true, auctions: true }, econ: await store.econStats() });
+      multiplierNow: Platform.multiplierFor(null), modules: { inventory: true, marketplace: true, trading: true, auctions: true }, econ: await store.econStats() });
   });
   api.put('/economy', P('economy.edit'), async (req, res) => {
     const b = req.body ?? {}, cur = Platform.settings().economy;
@@ -268,18 +268,12 @@ export function mountAdmin(app) {
   });
 
   // ---------- الجاتشا والمقتنيات ----------
-  api.get('/economy/gacha', P('economy.view'), async (req, res) => {
+  // كتالوج العناصر للوحة الإدارة (مع عدد النسخ المملوكة)
+  api.get('/economy/catalog', P('economy.view'), async (req, res) => {
     const stats = await store.econStats();
-    res.json({ config: Platform.settings().gacha, defaults: GACHA_DEFAULTS, items: gachaPool().map(i => ({ ...i, owned: stats.byItem[i.id] ?? 0 })), rarities: RARITY_INFO, stats, recent: await store.recentPulls(40) });
+    res.json({ items: allItems().map(i => ({ ...i, owned: stats.byItem[i.id] ?? 0 })), rarities: RARITY_INFO, stats });
   });
-  api.put('/economy/gacha', P('economy.edit'), async (req, res) => {
-    const b = req.body ?? {}, cur = Platform.settings().gacha;
-    const next = { enabled: b.enabled !== false, cost: Number(b.cost), tenCost: Number(b.tenCost), pityEpic: Number(b.pityEpic), pityLegendary: Number(b.pityLegendary),
-      rates: Object.fromEntries(['common', 'rare', 'epic', 'legendary'].map(k => [k, Number(b.rates?.[k])])), disabledItems: Array.isArray(b.disabledItems) ? [...new Set(b.disabledItems.map(String))] : [] };
-    const err = validateGacha(next); if (err) return bad(res, err);
-    if (!confirmGate(req, res, 'economy.gacha', next, { before: { ...cur, disabledItems: cur.disabledItems.length }, after: { ...next, disabledItems: next.disabledItems.length } })) return;
-    await Platform.saveSection('gacha', next); await audit(req, 'economy.gacha', null, { before: cur, after: next }); res.json({ ok: true, config: next });
-  });
+
   api.post('/users/:id/items', P('wallet.adjust'), async (req, res) => {
     const id = String(req.params.id), itemId = String(req.body?.itemId || ''), reason = cleanText(req.body?.reason, 200);
     if (!itemById(itemId)) return bad(res, 'bad_item'); if (reason.length < 3) return bad(res, 'reason_required');
