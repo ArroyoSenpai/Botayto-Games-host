@@ -201,7 +201,8 @@ export async function profileView(viewerId, userId) {
   const u = await store.getUser(userId); if (!u) throw E('not_found');
   const prof = await store.getProfile(userId), privacy = { ...PRIVACY, ...(prof.settings ?? {}) }, self = viewerId === userId;
   const lv = levelOf(u.xp), eq = prof.equipped ?? {};
-  const frame = eq.frame && itemById(eq.frame)?.category === 'frame' ? itemById(eq.frame) : null;
+  const frame0 = eq.frame && itemById(eq.frame)?.category === 'frame' ? itemById(eq.frame) : null;
+  const frame = frame0?.vipOnly && !vipActive(prof) ? null : frame0;
   const ach = await store.claimsOf(userId, 'ach'), unlocked = new Set(ach.map(a => a.key.split(':').slice(1).join(':')));
   const owned = eq.title?.startsWith('title-') || eq.title?.startsWith('c-') ? await store.inventory(userId) : [];
   const title = (eq.title && titlesFor(lv.level, unlocked, owned).find(t => t.id === eq.title)) || titleForLevel(lv.level);
@@ -255,7 +256,7 @@ export async function equip(user, b) {
   const eq = await myEquipables(user.id);
   return store.txn(async (op) => {
     const prof = await op.profile(user.id), cur = prof.equipped ?? {};
-    if (b.frame !== undefined) { if (b.frame && !eq.frames.some(f => f.id === b.frame)) throw E('not_owner'); cur.frame = b.frame || null; }
+    if (b.frame !== undefined) { if (b.frame && !eq.frames.some(f => f.id === b.frame)) throw E('not_owner'); if (b.frame && itemById(b.frame)?.vipOnly && !vipActive(prof)) throw E('vip_only'); cur.frame = b.frame || null; }
     if (b.title !== undefined) { if (b.title && !eq.titles.some(t => t.id === b.title)) throw E('locked'); cur.title = b.title || null; }
     if (b.showcase !== undefined) { const ids = [...new Set((b.showcase ?? []).map(String))].slice(0, 3); if (ids.some(i => !eq.characters.some(c => c.invId === i))) throw E('not_owner'); cur.showcase = ids; }
     if (b.badges !== undefined) { const ids = [...new Set((b.badges ?? []).map(String))].slice(0, 3); if (ids.some(i => !eq.badges.some(x => x.id === i))) throw E('locked'); cur.badges = ids; }
@@ -333,6 +334,15 @@ export async function openBox(user, invId) {
 }
 
 // ---------- VIP ----------
+// مزايا الاشتراك: إطار VIP يُعطى تلقائياً (مرة واحدة) ويُجهَّز إذا ما عنده إطار. يظهر فقط وقت ما الاشتراك فعّال
+export const VIP_FRAME = 'frame-vip';
+async function vipPerks(op, userId, prof) {
+  let frameGranted = false;
+  if (itemById(VIP_FRAME) && (await op.ownedCount(userId, VIP_FRAME)) === 0) { await op.give(userId, VIP_FRAME, 'vip'); frameGranted = true; }
+  const eq = prof.equipped ?? {};
+  if (!eq.frame) { prof.equipped = { ...eq, frame: VIP_FRAME }; }
+  return { frameGranted };
+}
 export async function buyVip(user) {
   const v = cfg().vip; if (!v.enabled) throw E('vip_disabled');
   return store.txn(async (op) => {
@@ -340,8 +350,9 @@ export async function buyVip(user) {
     const prof = await op.profile(user.id), now = Date.now();
     const from = vipActive(prof, now) ? Date.parse(prof.vipUntil) : now;
     const coins = await op.coins(user.id, -v.price, 'vip', `${v.days}d`);
-    prof.vipUntil = new Date(from + v.days * DAY).toISOString(); await op.setProfile(user.id, prof);
-    return { coins, vipUntil: prof.vipUntil };
+    prof.vipUntil = new Date(from + v.days * DAY).toISOString();
+    const perks = await vipPerks(op, user.id, prof); await op.setProfile(user.id, prof);
+    return { coins, vipUntil: prof.vipUntil, ...perks };
   });
 }
 export async function grantVip(userId, days) {
@@ -349,8 +360,9 @@ export async function grantVip(userId, days) {
     await op.lockUser(userId);
     const prof = await op.profile(userId), now = Date.now();
     const from = vipActive(prof, now) ? Date.parse(prof.vipUntil) : now;
-    prof.vipUntil = days > 0 ? new Date(from + days * DAY).toISOString() : null; await op.setProfile(userId, prof);
-    return { vipUntil: prof.vipUntil };
+    prof.vipUntil = days > 0 ? new Date(from + days * DAY).toISOString() : null;
+    const perks = days > 0 ? await vipPerks(op, userId, prof) : {}; await op.setProfile(userId, prof);
+    return { vipUntil: prof.vipUntil, ...perks };
   });
 }
 
@@ -453,7 +465,7 @@ export async function leaderboard({ type = 'wins', period = 'all', game = null, 
   const prof = await store.profilesOf(rows.map(r => r.id));
   rows = rows.filter(r => (prof[r.id]?.settings?.showOnLeaderboard ?? true) !== false).slice(0, limit);
   return { type, period, game, season: cur, rows: rows.map((r, i) => {
-    const eq = prof[r.id]?.equipped ?? {}, fr = eq.frame ? itemById(eq.frame) : null;
+    const eq = prof[r.id]?.equipped ?? {}, fr0 = eq.frame ? itemById(eq.frame) : null, fr = fr0?.vipOnly && !vipActive(prof[r.id] ?? {}) ? null : fr0;
     return { rank: i + 1, id: r.id, name: r.name, avatar: r.avatar, value: type === 'level' ? levelOf(r.value).level : r.value, xp: type === 'level' ? r.value : undefined, frame: fr?.frame ?? null, vip: vipActive(prof[r.id] ?? {}) };
   }) };
 }

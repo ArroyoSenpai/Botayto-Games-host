@@ -9,7 +9,7 @@ const O = (id, itemId, price, extra = {}) => ({ id, itemId, price, stock: null, 
 export const SHOP_DEFAULTS = [
   O('s-box-basic', 'box-basic', 150), O('s-box-rare', 'box-rare', 450), O('s-box-frame', 'box-frame', 700),
   O('s-frame-neon', 'frame-neon', 300), O('s-frame-mint', 'frame-mint', 300), O('s-frame-sunset', 'frame-sunset', 900), O('s-frame-ice', 'frame-ice', 900),
-  O('s-frame-fire', 'frame-fire', 2500), O('s-frame-galaxy', 'frame-galaxy', 2500), O('s-frame-gold', 'frame-gold', 8000), O('s-frame-vip', 'frame-vip', 500, { vipOnly: true }),
+  O('s-frame-fire', 'frame-fire', 2500), O('s-frame-galaxy', 'frame-galaxy', 2500), O('s-frame-gold', 'frame-gold', 8000),   // إطار VIP يأتي مع الاشتراك تلقائياً (لا يُباع)
   O('s-frame-ocean', 'frame-ocean', 300), O('s-frame-forest', 'frame-forest', 300), O('s-frame-rose', 'frame-rose', 300), O('s-frame-steel', 'frame-steel', 350),
   O('s-frame-aurora', 'frame-aurora', 1000), O('s-frame-candy', 'frame-candy', 900), O('s-frame-lava', 'frame-lava', 1000), O('s-frame-cyber', 'frame-cyber', 900),
   O('s-frame-rainbow', 'frame-rainbow', 3000), O('s-frame-thunder', 'frame-thunder', 2800), O('s-frame-sakura', 'frame-sakura', 2600), O('s-frame-toxic', 'frame-toxic', 2600),
