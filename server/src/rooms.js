@@ -1,0 +1,383 @@
+// الغرف + تشغيل الألعاب. يعمل مع Socket.IO.
+// - غرفة تلقائية لكل Activity instance (القناة الصوتية) + غرف عامة + غرف خاصة برمز
+// - كل لاعب يستلم نسخة خاصة به من حالة اللعبة (engine.view) — لا تُرسل أسرار الآخرين
+// - انقطاع الاتصال: يبقى اللاعب في الغرفة GRACE_MS ثم يُخرج، ويعود تلقائياً إن رجع خلالها
+// - منع التكرار: كل أمر يحمل id، والمكرر يُتجاهل
+import crypto from 'node:crypto';
+import { getGame, ENGINES } from './games.js';
+import { store } from './store.js';
+import { gameGate, playerLimits, multiplierFor, onMatch, settings as platformSettings } from './platform.js';
+import * as Prog from './progression/service.js';
+
+const GRACE_MS = Number(process.env.RECONNECT_GRACE_MS) || 45000;
+const IDLE_MS = Number(process.env.IDLE_MS) || 10 * 60 * 1000;
+const MAX_MEMBERS = 16;
+const TICK_MS = 250;
+
+const rooms = new Map();   // roomId -> room
+const users = new Map();   // userId -> { user, sockets:Set, roomId, scope, recent:Set }
+
+const code6 = () => {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let s; do { s = Array.from(crypto.randomBytes(6), b => A[b % A.length]).join(''); } while ([...rooms.values()].some(r => r.code === s));
+  return s;
+};
+const clean = (s, n = 30) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
+const emitTo = (userId, type, data) => { const u = users.get(userId); if (u) for (const s of u.sockets) s.emit(type, data); };
+
+// ---------- العرض ----------
+function baseView(room) {
+  return {
+    id: room.id, name: room.name, visibility: room.visibility, kind: room.kind,
+    code: room.visibility === 'private' ? room.code : null,
+    hostId: room.hostId, gameId: room.gameId, status: room.status, options: room.options,
+    players: room.players, selected: room.selected, series: room.series, points: room.points, rematch: [...room.rematch],
+    members: [...room.members.entries()].map(([id, m]) => ({ ...users.get(id)?.user, id, ready: m.ready, online: m.online })),
+    lastResult: room.lastResult ?? null,
+  };
+}
+function broadcastRoom(room) {
+  const base = baseView(room);
+  const engine = room.gameId && ENGINES[room.gameId];
+  const serverNow = Date.now();
+  for (const id of room.members.keys()) {
+    const gameState = room.state && engine ? engine.view(room.state, room.players.includes(id) ? id : null) : null;
+    emitTo(id, 'room', { room: { ...base, gameState, me: id }, serverNow });
+  }
+}
+const listView = (r) => ({ id: r.id, name: r.name, kind: r.kind, gameId: r.gameId, status: r.status, count: r.members.size });
+function broadcastList(scope) {
+  const list = [...rooms.values()].filter(r => r.scope === scope && r.visibility === 'public' && r.members.size > 0).map(listView);
+  for (const [id, u] of users) if (u.scope === scope) emitTo(id, 'rooms', { rooms: list });
+}
+
+// ---------- دورة حياة الغرفة ----------
+function createRoom({ name, visibility, kind = 'custom', scope, hostId, id }) {
+  const room = {
+    id: id ?? 'r_' + crypto.randomUUID().slice(0, 8),
+    name: clean(name) || 'Room', visibility: visibility === 'private' ? 'private' : 'public',
+    kind, scope, hostId, code: visibility === 'private' ? code6() : null,
+    gameId: null, status: 'lobby', state: null, options: {}, players: [], selected: [], series: {}, points: {}, rematch: new Set(),
+    members: new Map(), // userId -> { ready, online, leaveTimer, joinedAt }
+    createdAt: Date.now(),
+  };
+  rooms.set(room.id, room);
+  return room;
+}
+
+function defaultOptions(gameId) {
+  const o = {};
+  for (const [k, spec] of Object.entries(ENGINES[gameId]?.options ?? {})) o[k] = spec.default;
+  return o;
+}
+
+function removeMember(room, userId) {
+  const m = room.members.get(userId);
+  if (!m) return;
+  clearTimeout(m.leaveTimer);
+  room.members.delete(userId);
+  room.rematch.delete(userId);
+  room.selected = room.selected.filter(id => id !== userId);
+  const u = users.get(userId);
+  if (u?.roomId === room.id) u.roomId = null;
+
+  // خروج لاعب أثناء المباراة = انسحاب (يقرره المحرّك)
+  if (room.status === 'playing' && room.players.includes(userId)) {
+    const engine = ENGINES[room.gameId];
+    if (engine.playerLeft?.(room.state, userId, Date.now())) settle(room);
+  }
+  if (room.members.size === 0) { rooms.delete(room.id); broadcastList(room.scope); return; }
+  if (room.hostId === userId) room.hostId = [...room.members.keys()][0];
+  broadcastRoom(room);
+  broadcastList(room.scope);
+}
+
+function joinRoom(userId, room) {
+  const u = users.get(userId);
+  if (u.roomId === room.id) return broadcastRoom(room);
+  if (!room.members.has(userId) && room.members.size >= MAX_MEMBERS) return { error: 'room_full' };
+  if (u.roomId && rooms.get(u.roomId)) removeMember(rooms.get(u.roomId), userId);
+  room.members.set(userId, { ready: false, online: true, leaveTimer: null, joinedAt: Date.now() });
+  if (!room.hostId || !room.members.has(room.hostId)) room.hostId = userId;
+  u.roomId = room.id;
+  broadcastRoom(room);
+  broadcastList(room.scope);
+  return { ok: true };
+}
+
+// المباراة انتهت؟ احفظ النتيجة مرة واحدة فقط
+function settle(room, force = false) {
+  const engine = ENGINES[room.gameId];
+  if (!room.state || room.state._recorded) return;
+  if (!force && !engine.isFinished(room.state)) return;
+  const r = engine.result(room.state);
+  room.state._recorded = true;
+  const gameId = room.gameId;
+  const players = [...room.players];
+  for (const id of room.players) {
+    const s = (room.series[id] ??= { wins: 0, losses: 0, draws: 0 });
+    if (r.draw) s.draws++; else if (r.winners.includes(id)) s.wins++; else if (r.losers.includes(id)) s.losses++;
+  }
+  for (const [id, n] of Object.entries(r.points ?? {})) room.points[id] = (room.points[id] ?? 0) + n;
+  room.lastResult = { gameId, winners: r.winners, draw: r.draw, reason: r.reason, points: r.points ?? null, rewards: null, at: Date.now() };
+  const result = room.lastResult;
+  // الحفظ + المكافآت على الخادم (لا يُنتظر داخل حلقة اللعب)
+  const multiplier = multiplierFor(gameId);
+  store.recordMatch({ gameId, roomId: room.id, players, ...r }, { cfg: platformSettings().economy, multiplier })
+    .then(async ({ rewards }) => {
+      result.rewards = rewards; if (rooms.has(room.id)) broadcastRoom(room);
+      // التحديات والفعاليات
+      const done = await onMatch({ gameId, players, winners: r.winners });
+      for (const d of done) notifyUser(d.userId, { kind: 'challenge', title: d.event.title, reward: d.reward });
+      // التقدم الموحد: عدادات، إنجازات، مستويات، نقاط الموسم — لكل الألعاب الحالية والمستقبلية
+      await Prog.afterMatch({ gameId, players, winners: r.winners, draw: r.draw, meta: { difficulty: room.state?.options?.difficulty, points: r.points } });
+    })
+    .catch(e => console.error('[recordMatch]', e.message));
+}
+
+// اختيار اللاعبين: المضيف أولاً، ثم الجاهزون بالترتيب، ثم البقية — حتى الحد الأقصى للعبة
+function pickPlayers(room, engine) {
+  const lim = playerLimits(room.gameId, engine);
+  // اختيار يدوي من المضيف (إن كان صالحاً)
+  const sel = room.selected.filter(id => room.members.get(id)?.online);
+  if (sel.length >= lim.min && sel.length <= lim.max) return sel;
+  const entries = [...room.members.entries()].filter(([, m]) => m.online);
+  const host = entries.filter(([id]) => id === room.hostId);
+  const ready = entries.filter(([id, m]) => id !== room.hostId && m.ready);
+  const rest = entries.filter(([id, m]) => id !== room.hostId && !m.ready);
+  return [...host, ...ready, ...rest].slice(0, lim.max).map(([id]) => id);
+}
+
+function startGame(room, prev = null) {
+  const engine = ENGINES[room.gameId];
+  const samePlayers = prev && (engine.rematch ?? 'all') === 'all';
+  const players = samePlayers ? room.players : pickPlayers(room, engine);
+  const lim = playerLimits(room.gameId, engine);
+  if (players.length < lim.min) return { error: 'min_players', n: lim.min };
+  const gate = gameGate(room.gameId);
+  if (gate) return { error: gate };
+  if (!prev && (players.length !== room.players.length || players.some(p => !room.players.includes(p)))) { room.series = {}; room.points = {}; }
+  room.players = players;
+  room.state = engine.init({ players, options: room.options, now: Date.now(), prev });
+  room.status = 'playing'; room.lastAction = Date.now();
+  room.rematch.clear();
+  room.lastResult = null;
+  broadcastRoom(room); broadcastList(room.scope);
+  return { ok: true };
+}
+
+// ---------- الاتصال ----------
+export function attach(socket, user, { instanceId, guildId }) {
+  const scope = guildId ? 'g:' + guildId : 'dm-or-dev';
+  let u = users.get(user.id);
+  if (!u) { u = { user, sockets: new Set(), roomId: null, scope, recent: new Set() }; users.set(user.id, u); }
+  u.user = user; u.scope = scope;
+  u.sockets.add(socket);
+  socket.emit('hello', { user });
+
+  // عودة بعد انقطاع: يرجع لنفس الغرفة بدون أن يفقد مكانه في المباراة
+  const prev = u.roomId && rooms.get(u.roomId);
+  if (prev?.members.has(user.id)) {
+    const m = prev.members.get(user.id);
+    clearTimeout(m.leaveTimer); m.leaveTimer = null; m.online = true;
+    broadcastRoom(prev);
+  } else if (instanceId) {
+    const id = 'i_' + clean(instanceId, 80);
+    const room = rooms.get(id) ?? createRoom({ id, name: 'voice', visibility: 'public', kind: 'instance', scope, hostId: user.id });
+    joinRoom(user.id, room);
+  }
+  broadcastList(scope);
+}
+
+export function detach(socket, userId) {
+  const u = users.get(userId);
+  if (!u) return;
+  u.sockets.delete(socket);
+  if (u.sockets.size > 0) return;
+  const room = u.roomId && rooms.get(u.roomId);
+  if (!room) { users.delete(userId); return; }
+  const m = room.members.get(userId);
+  if (!m) { u.roomId = null; users.delete(userId); return; }   // مؤشر غرفة قديم: لا نترك المستخدم في الذاكرة
+  m.online = false;
+  broadcastRoom(room);
+  m.leaveTimer = setTimeout(() => { removeMember(room, userId); if (users.get(userId)?.sockets.size === 0) users.delete(userId); }, GRACE_MS);
+}
+
+// ---------- الأوامر ----------
+export function handle(userId, msg) {
+  const u = users.get(userId);
+  if (!u || !msg || typeof msg.type !== 'string') return { error: 'bad_request' };
+
+  // منع تكرار نفس الأمر (ضغط مزدوج / إعادة إرسال بعد انقطاع)
+  if (msg.id) {
+    const key = String(msg.id).slice(0, 40);
+    if (u.recent.has(key)) return { ok: true, duplicate: true };
+    u.recent.add(key);
+    if (u.recent.size > 200) u.recent.delete(u.recent.values().next().value);
+  }
+
+  const room = u.roomId ? rooms.get(u.roomId) : null;
+  const isHost = room?.hostId === userId;
+  const engine = room?.gameId ? ENGINES[room.gameId] : null;
+
+  switch (msg.type) {
+    case 'room.list': broadcastList(u.scope); return { ok: true };
+
+    case 'room.create': {
+      const g = msg.gameId ? getGame(msg.gameId) : null;
+      const gate = g ? gameGate(g.id) : (platformSettings().maintenance.enabled ? 'maintenance' : null);
+      if (gate) return { error: gate };
+      const r = createRoom({ name: msg.name, visibility: msg.visibility, scope: u.scope, hostId: userId });
+      if (g?.status === 'ready' && ENGINES[g.id] && !gameGate(g.id)) { r.gameId = g.id; r.options = defaultOptions(g.id); }
+      return joinRoom(userId, r);
+    }
+    case 'room.join': {
+      let r = null;
+      if (msg.code) r = [...rooms.values()].find(x => x.code && x.code === clean(msg.code, 6).toUpperCase());
+      else if (msg.roomId) { r = rooms.get(msg.roomId); if (r && (r.visibility !== 'public' || r.scope !== u.scope)) r = null; }
+      if (!r) return { error: 'room_not_found' };
+      return joinRoom(userId, r);
+    }
+    case 'room.leave':
+      if (room) removeMember(room, userId);
+      return { ok: true };
+
+    case 'room.select_game': {
+      if (!room) return { error: 'no_room' };
+      if (!isHost) return { error: 'host_only' };
+      if (room.status === 'playing') return { error: 'in_game' };
+      const g = getGame(msg.gameId);
+      if (!g || g.status !== 'ready' || !ENGINES[g.id]) return { error: 'game_soon' };
+      const gate = gameGate(g.id); if (gate) return { error: gate };
+      if (room.gameId !== g.id) { room.gameId = g.id; room.options = defaultOptions(g.id); room.series = {}; room.points = {}; room.players = []; room.selected = []; }
+      room.state = null;
+      broadcastRoom(room); broadcastList(room.scope);
+      return { ok: true };
+    }
+    case 'room.options': {
+      if (!room || !engine) return { error: 'no_game' };
+      if (!isHost) return { error: 'host_only' };
+      if (room.status === 'playing') return { error: 'in_game' };
+      for (const [k, v] of Object.entries(msg.options ?? {})) {
+        const spec = engine.options?.[k];
+        if (spec && spec.values.includes(v)) room.options[k] = v;
+      }
+      broadcastRoom(room);
+      return { ok: true };
+    }
+    case 'room.select_players': {
+      if (!room || !engine) return { error: 'no_game' };
+      if (!isHost) return { error: 'host_only' };
+      if (room.status === 'playing') return { error: 'in_game' };
+      const ids = [...new Set((Array.isArray(msg.userIds) ? msg.userIds : []).map(String))].filter(id => room.members.has(id));
+      const lim = playerLimits(room.gameId, engine);
+      if (ids.length > lim.max) return { error: 'max_players', n: lim.max };
+      room.selected = ids;
+      broadcastRoom(room);
+      return { ok: true };
+    }
+    case 'room.ready': {
+      const m = room?.members.get(userId);
+      if (!m) return { error: 'no_room' };
+      m.ready = !!msg.ready;
+      broadcastRoom(room);
+      return { ok: true };
+    }
+    case 'room.start': {
+      if (!room || !engine) return { error: 'no_game' };
+      if (!isHost) return { error: 'host_only' };
+      if (room.status === 'playing') return { error: 'in_game' };
+      return startGame(room);
+    }
+    case 'game.rematch': {
+      // إعادة: يجب أن يوافق كل اللاعبين
+      if (!room || room.status !== 'playing' || !engine.isFinished(room.state)) return { error: 'not_finished' };
+      if ((engine.rematch ?? 'all') === 'host') {
+        if (!isHost) return { error: 'host_only' };
+        return startGame(room, room.state);
+      }
+      if (!room.players.includes(userId)) return { error: 'not_player' };
+      room.rematch.add(userId);
+      if (room.players.every(id => room.rematch.has(id) && room.members.get(id)?.online)) return startGame(room, room.state);
+      broadcastRoom(room);
+      return { ok: true };
+    }
+    case 'room.end': {
+      if (!room || room.status !== 'playing') return { error: 'not_playing' };
+      if (!isHost) return { error: 'host_only' };
+      if (engine.resultOnEnd) settle(room, true);
+      room.status = 'lobby'; room.state = null; room.rematch.clear();
+      for (const m of room.members.values()) m.ready = false;
+      broadcastRoom(room); broadcastList(room.scope);
+      return { ok: true };
+    }
+    case 'game.action': {
+      if (!room || room.status !== 'playing') return { error: 'not_playing' };
+      if (!room.players.includes(userId)) return { error: 'not_player' };
+      // تعويض تأخر الشبكة (يقيسه الخادم بنفسه) — بحد أقصى 50ms حتى لا يُستغل
+      const now = Date.now() - Math.min(50, (u.rtt ?? 0) / 2);
+      room.lastAction = Date.now();
+      const res = engine.action(room.state, userId, msg.payload, now);
+      if (res?.error) return res;
+      settle(room);
+      broadcastRoom(room);
+      // نعيد للاعب نتيجة حركته فقط (صح/خطأ وسبب الرفض) — بدون أي سر
+      return { ok: true, ...(res && 'correct' in res ? { correct: !!res.correct } : {}), ...(typeof res?.note === 'string' ? { note: res.note } : {}), ...(res?.late ? { late: true } : {}) };
+    }
+    default: return { error: 'bad_request' };
+  }
+}
+
+// مؤقتات الألعاب على الخادم (دور XO، مراحل الألعاب القادمة...)
+setInterval(() => {
+  const now = Date.now();
+  for (const room of rooms.values()) {
+    if (room.status !== 'playing' || !room.state) continue;
+    const engine = ENGINES[room.gameId];
+    try {
+      // حارس الخمول: مباراة بلا أي حركة لمدة طويلة تُنهى بدون نتيجة (تمنع الغرف المعلقة للأبد)
+      if (now - (room.lastAction ?? now) > IDLE_MS) { room.status = 'lobby'; room.state = null; room.rematch.clear(); for (const id of room.members.keys()) emitTo(id, 'notify', { kind: 'idle_end' }); broadcastRoom(room); broadcastList(room.scope); continue; }
+      if (engine.tick?.(room.state, now)) { settle(room); broadcastRoom(room); }
+    } catch (err) { console.error(`[tick ${room.gameId}]`, err); }   // خطأ لعبة واحدة لا يوقف بقية الغرف
+  }
+}, TICK_MS).unref();
+
+export function playingNow() {
+  const c = {};
+  for (const r of rooms.values()) if (r.gameId && r.status === 'playing') c[r.gameId] = (c[r.gameId] ?? 0) + r.members.size;
+  return c;
+}
+// ---------- أدوات الإدارة (تُستدعى فقط من مسارات /admin/api بعد التحقق من الصلاحيات) ----------
+export function notifyUser(userId, payload) { emitTo(userId, 'notify', payload); }
+export function notifyAll(payload) { for (const id of users.keys()) emitTo(id, 'notify', payload); }
+export function listRooms() {
+  return [...rooms.values()].map(r => ({ id: r.id, name: r.name, kind: r.kind, visibility: r.visibility, code: r.code, scope: r.scope, gameId: r.gameId, status: r.status,
+    hostId: r.hostId, players: r.players, createdAt: r.createdAt, phase: r.state?.phase ?? null,
+    members: [...r.members.entries()].map(([id, m]) => ({ id, name: users.get(id)?.user?.name ?? id, online: m.online })) }));
+}
+/** إنهاء مباراة جارية بدون احتساب نتيجة */
+export function adminEndMatch(roomId) {
+  const room = rooms.get(roomId); if (!room) return false;
+  room.status = 'lobby'; room.state = null; room.rematch.clear();
+  broadcastRoom(room); broadcastList(room.scope); return true;
+}
+export function adminCloseRoom(roomId) {
+  const room = rooms.get(roomId); if (!room) return false;
+  for (const id of [...room.members.keys()]) { emitTo(id, 'notify', { kind: 'room_closed' }); removeMember(room, id); emitTo(id, 'room', { room: null }); }
+  rooms.delete(roomId); return true;
+}
+export function adminKick(roomId, userId) {
+  const room = rooms.get(roomId); if (!room?.members.has(userId)) return false;
+  removeMember(room, userId); emitTo(userId, 'room', { room: null }); emitTo(userId, 'notify', { kind: 'kicked' }); return true;
+}
+/** فصل كل اتصالات مستخدم (عند الحظر) */
+export function disconnectUser(userId, reason = 'banned') {
+  const u = users.get(userId); if (!u) return 0;
+  const room = u.roomId && rooms.get(u.roomId); if (room) removeMember(room, userId);
+  let n = 0; for (const s of [...u.sockets]) { s.emit('notify', { kind: reason }); s.disconnect(true); n++; }
+  users.delete(userId); return n;
+}
+export const onlineCount = () => [...users.values()].filter(u => u.sockets.size).length;
+
+export function setRtt(userId, rtt) { const u = users.get(userId); if (u) u.rtt = u.rtt == null ? rtt : u.rtt * 0.7 + rtt * 0.3; }
+export const stats = () => ({ rooms: rooms.size, users: users.size });

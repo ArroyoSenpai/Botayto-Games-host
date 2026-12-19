@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f59e0b"/><stop offset=".55" stop-color="#1a1236"/><stop offset="1" stop-color="#0b0918"/></linearGradient>
+ <radialGradient id="glow" cx=".62" cy=".45" r=".55"><stop offset="0" stop-color="#f59e0b" stop-opacity=".75"/><stop offset="1" stop-color="#f59e0b" stop-opacity="0"/></radialGradient>
+ <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#fff" stroke-opacity=".06"/></pattern>
+ <filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity=".45"/></filter>
+</defs>
+<rect width="640" height="360" fill="url(#bg)"/><rect width="640" height="360" fill="url(#grid)"/>
+<rect width="640" height="360" fill="url(#glow)"/>
+<circle cx="560" cy="40" r="90" fill="#ec4899" opacity=".18"/><circle cx="70" cy="330" r="120" fill="#7c3aed" opacity=".18"/>
+<g filter="url(#sh)"><g transform="rotate(-12 180 150)"><rect x="150" y="120" width="60" height="64" rx="12" fill="#fff7ed"/><text x="180" y="166" font-family="Arial" font-size="38" font-weight="900" text-anchor="middle" fill="#b45309">W</text></g><g transform="rotate(8 260 190)"><rect x="230" y="160" width="60" height="64" rx="12" fill="#fff7ed"/><text x="260" y="206" font-family="Arial" font-size="38" font-weight="900" text-anchor="middle" fill="#b45309">O</text></g><g transform="rotate(-6 340 140)"><rect x="310" y="110" width="60" height="64" rx="12" fill="#fff7ed"/><text x="340" y="156" font-family="Arial" font-size="38" font-weight="900" text-anchor="middle" fill="#b45309">R</text></g><g transform="rotate(14 420 195)"><rect x="390" y="165" width="60" height="64" rx="12" fill="#fff7ed"/><text x="420" y="211" font-family="Arial" font-size="38" font-weight="900" text-anchor="middle" fill="#b45309">D</text></g><g transform="rotate(-10 500 150)"><rect x="470" y="120" width="60" height="64" rx="12" fill="#fff7ed"/><text x="500" y="166" font-family="Arial" font-size="38" font-weight="900" text-anchor="middle" fill="#b45309">?</text></g></g>
+<rect width="640" height="360" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="2"/>
+</svg>

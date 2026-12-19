@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f59e0b"/><stop offset=".55" stop-color="#1a1236"/><stop offset="1" stop-color="#0b0918"/></linearGradient>
+<filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity=".45"/></filter></defs>
+<rect width="640" height="360" fill="url(#bg)"/>
+<g filter="url(#sh)" font-family="Segoe UI, sans-serif" font-weight="900" fill="#fff" text-anchor="middle">
+ <g transform="translate(150 86) rotate(-12)"><rect width="120" height="180" rx="16" fill="#2563eb" stroke="#fff" stroke-width="7"/><text x="60" y="112" font-size="64">7</text></g>
+ <g transform="translate(245 66) rotate(-4)"><rect width="120" height="180" rx="16" fill="#16a34a" stroke="#fff" stroke-width="7"/><g stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M30 76h56l-14-14M90 106H34l14 14"/></g></g>
+ <g transform="translate(340 64) rotate(4)"><rect width="120" height="180" rx="16" fill="#dc2626" stroke="#fff" stroke-width="7"/><text x="60" y="112" font-size="58">+2</text></g>
+ <g transform="translate(432 80) rotate(12)"><rect width="120" height="180" rx="16" fill="#18122b" stroke="#fff" stroke-width="7"/>
+  <circle cx="60" cy="90" r="38" fill="#dc2626"/><path d="M60 52a38 38 0 0 1 38 38H60z" fill="#2563eb"/><path d="M98 90a38 38 0 0 1-38 38V90z" fill="#ca8a04"/><path d="M60 128a38 38 0 0 1-38-38h38z" fill="#16a34a"/><text x="60" y="104" font-size="40">+4</text></g>
+</g>
+<g filter="url(#sh)"><rect x="40" y="276" width="210" height="58" rx="29" fill="#f59e0b"/><text x="145" y="315" font-family="Segoe UI, sans-serif" font-size="26" font-weight="900" text-anchor="middle" fill="#1a1236">LAST CARD!</text></g>
+</svg>
