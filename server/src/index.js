@@ -10,6 +10,7 @@ import { Server as SocketServer } from 'socket.io';
 import { store, levelOf } from './store.js';
 import { GAMES, CATEGORIES, ENGINES } from './games.js';
 import * as Rooms from './rooms.js';
+import * as Social from './social.js';
 import * as Platform from './platform.js';
 import { mountAdmin } from './admin/routes.js';
 import { rateLimit, clientIp } from './admin/security.js';
@@ -263,6 +264,17 @@ app.post('/api/vip/buy', auth, prog(async (req) => { const r = await Prog.buyVip
 app.post('/api/redeem', auth, prog(async (req) => Prog.redeem(req.user, req.body?.code), { write: true }));
 app.get('/api/pass', auth, prog(async (req) => Prog.passView(req.user.id)));
 app.post('/api/pass/claim', auth, prog(async (req) => Prog.claimTier(req.user, req.body?.tier, req.body?.track), { write: true }));
+// ---------- الأصدقاء ----------
+app.get('/api/friends', auth, prog(async (req) => Social.list(req.user)));
+app.get('/api/users/search', auth, prog(async (req) => Social.search(req.user, req.query.q)));
+app.post('/api/friends/request', auth, prog(async (req) => Social.request(req.user, req.body?.userId), { write: true }));
+app.post('/api/friends/respond', auth, prog(async (req) => Social.respond(req.user, req.body?.userId, !!req.body?.accept), { write: true }));
+app.delete('/api/friends/:id', auth, prog(async (req) => Social.remove(req.user, req.params.id), { write: true }));
+app.post('/api/friends/invite', auth, prog(async (req) => {
+  const to = String(req.body?.userId ?? '');
+  if (!(await Social.areFriends(req.user.id, to))) throw Object.assign(new Error('not_friends'), { code: 'not_friends' });
+  const r = Rooms.inviteToMyRoom(req.user.id, to); if (r.error) throw Object.assign(new Error(r.error), { code: r.error }); return r;
+}, { write: true }));
 app.post('/api/pass/claim-all', auth, prog(async (req) => Prog.claimAll(req.user), { write: true }));
 app.post('/api/pass/mission', auth, prog(async (req) => Prog.claimMission(req.user, req.body?.period, String(req.body?.id || '')), { write: true }));
 app.post('/api/pass/premium', auth, prog(async (req) => Prog.buyPremium(req.user), { write: true }));

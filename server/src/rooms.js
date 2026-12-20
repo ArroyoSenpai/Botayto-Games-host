@@ -23,7 +23,7 @@ const code6 = () => {
   return s;
 };
 const clean = (s, n = 30) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
-const emitTo = (userId, type, data) => { const u = users.get(userId); if (u) for (const s of u.sockets) s.emit(type, data); };
+export const emitTo = (userId, type, data) => { const u = users.get(userId); if (u) for (const s of u.sockets) s.emit(type, data); };
 
 // ---------- العرض ----------
 // ---------- شكل اللاعب (إطار + لقب + شارات) ----------
@@ -195,6 +195,34 @@ function startGame(room, prev = null) {
   return { ok: true };
 }
 
+// ---------- الأصدقاء: الحالة (متصل/وين) + الدعوة ----------
+export function presenceOf(ids) {
+  const out = {};
+  for (const id of ids) {
+    const u = users.get(id), online = !!u && u.sockets.size > 0, r = online && u.roomId ? rooms.get(u.roomId) : null;
+    const g = r?.gameId ? getGame(r.gameId) : null;
+    out[id] = { online, room: r ? { id: r.id, kind: r.kind, name: r.name, gameId: r.gameId, game: g ? g.name : null, status: r.status, count: r.members.size } : null };
+  }
+  return out;
+}
+// نبلّغ الأصدقاء المتصلين يحدّثون القائمة (بدون انتظار)
+function pingFriends(userId) {
+  store.friendsOf?.(userId).then(rows => { for (const r of rows) if (r.status === 'accepted' && users.get(r.other)?.sockets.size) emitTo(r.other, 'friends', {}); }).catch(() => {});
+}
+const INVITE_MS = 10 * 60_000;
+export function inviteToMyRoom(fromId, toId) {
+  const u = users.get(fromId), room = u?.roomId && rooms.get(u.roomId);
+  if (!room?.members.has(fromId)) return { error: 'no_room' };
+  if (room.members.has(toId)) return { error: 'already_in_room' };
+  if ((room.kicked?.get(toId) ?? 0) > Date.now()) return { error: 'kicked_user' };
+  const t = users.get(toId); if (!t || !t.sockets.size) return { error: 'friend_offline' };
+  const last = room.inviteAt?.get(toId) ?? 0; if (Date.now() - last < 8000) return { error: 'rate_limited' };
+  (room.invites ??= new Map()).set(toId, Date.now() + INVITE_MS); (room.inviteAt ??= new Map()).set(toId, Date.now());
+  const g = room.gameId ? getGame(room.gameId) : null;
+  emitTo(toId, 'notify', { kind: 'room_invite', from: { id: fromId, name: u.user?.name ?? u.user?.global_name ?? u.user?.username, avatar: u.user?.avatar ?? null }, roomId: room.id, roomName: room.kind === 'instance' ? null : room.name, game: g ? g.name : null, gameId: room.gameId, count: room.members.size });
+  return { ok: true };
+}
+
 // ---------- الاتصال ----------
 export function attach(socket, user, { instanceId, guildId }) {
   const scope = guildId ? 'g:' + guildId : 'dm-or-dev';
@@ -203,6 +231,7 @@ export function attach(socket, user, { instanceId, guildId }) {
   u.user = user; u.scope = scope;
   u.sockets.add(socket);
   socket.emit('hello', { user });
+  if (u.sockets.size === 1) pingFriends(user.id);   // صار متصل
 
   // عودة بعد انقطاع: يرجع لنفس الغرفة بدون أن يفقد مكانه في المباراة
   const prev = u.roomId && rooms.get(u.roomId);
@@ -223,6 +252,7 @@ export function detach(socket, userId) {
   if (!u) return;
   u.sockets.delete(socket);
   if (u.sockets.size > 0) return;
+  pingFriends(userId);   // صار غير متصل
   const room = u.roomId && rooms.get(u.roomId);
   if (!room) { users.delete(userId); return; }
   const m = room.members.get(userId);
@@ -263,7 +293,11 @@ export function handle(userId, msg) {
     case 'room.join': {
       let r = null;
       if (msg.code) r = [...rooms.values()].find(x => x.code && x.code === clean(msg.code, 6).toUpperCase());
-      else if (msg.roomId) { r = rooms.get(msg.roomId); if (r && (r.visibility !== 'public' || r.scope !== u.scope)) r = null; }
+      else if (msg.roomId) {
+        r = rooms.get(msg.roomId);
+        const invited = r && (r.invites?.get(userId) ?? 0) > Date.now();   // دعوة من صديق: تدخل حتى لو الغرفة خاصة أو بسيرفر ثاني
+        if (r && !invited && (r.visibility !== 'public' || r.scope !== u.scope)) r = null;
+      }
       if (!r) return { error: 'room_not_found' };
       return joinRoom(userId, r);
     }
