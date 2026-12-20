@@ -371,7 +371,7 @@ export function mountAdmin(app) {
     if (days === null) return bad(res, 'bad_duration'); if (reason.length < 3) return bad(res, 'reason_required');
     if (!(await store.getUser(id))) return bad(res, 'not_found', 404);
     if (!confirmGate(req, res, 'vip.grant', { id, days, reason }, { userId: id, days, reason })) return;
-    const r = await Prog.grantVip(id, days); await audit(req, 'vip.grant', id, { days, reason, until: r.vipUntil }); res.json({ ok: true, ...r });
+    const r = await Prog.grantVip(id, days); Rooms.refreshLook(id); await audit(req, 'vip.grant', id, { days, reason, until: r.vipUntil }); res.json({ ok: true, ...r });
   });
   api.get('/economy/stats', P('economy.view'), async (req, res) => {
     const days = int(req.query.days ?? 7, 1, 90) ?? 7;

@@ -26,14 +26,38 @@ const clean = (s, n = 30) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').t
 const emitTo = (userId, type, data) => { const u = users.get(userId); if (u) for (const s of u.sockets) s.emit(type, data); };
 
 // ---------- العرض ----------
+// ---------- شكل اللاعب (إطار + لقب + شارات) ----------
+// يُحمّل من قاعدة البيانات عند دخول الغرفة ويتخزن مؤقتاً، ويتحدث فوراً لما اللاعب يغيّر إطاره أو لقبه
+const looks = new Map();            // userId -> { look, at }
+const LOOK_TTL = 5 * 60_000;
+export async function refreshLook(userId) {
+  let look = null;
+  try { look = await Prog.lookOf(userId); } catch (e) { if (e?.code !== 'not_found') console.error('[look]', e?.message ?? e); }
+  looks.set(userId, { look, at: Date.now() });
+  const r = rooms.get(users.get(userId)?.roomId);
+  if (r?.members.has(userId)) broadcastRoom(r);
+  return look;
+}
+const ensureLook = (userId) => { const c = looks.get(userId); if (!c || Date.now() - c.at > LOOK_TTL) refreshLook(userId); };
+
+// ---------- شات الغرفة ----------
+const CHAT_KEEP = 40, CHAT_MAX = 200;
+const chatRate = new Map();        // userId -> [timestamps]
+function chatAllowed(userId, now = Date.now()) {
+  const ts = (chatRate.get(userId) ?? []).filter(t => now - t < 10_000);
+  if (ts.length && now - ts[ts.length - 1] < 400) return false;   // أسرع من 0.4 ثانية
+  if (ts.length >= 8) return false;                               // أكثر من 8 رسائل في 10 ثواني
+  ts.push(now); chatRate.set(userId, ts); return true;
+}
+
 function baseView(room) {
   return {
     id: room.id, name: room.name, visibility: room.visibility, kind: room.kind,
     code: room.visibility === 'private' ? room.code : null,
     hostId: room.hostId, gameId: room.gameId, status: room.status, options: room.options,
     players: room.players, selected: room.selected, series: room.series, points: room.points, rematch: [...room.rematch],
-    members: [...room.members.entries()].map(([id, m]) => ({ ...users.get(id)?.user, id, ready: m.ready, online: m.online })),
-    lastResult: room.lastResult ?? null,
+    members: [...room.members.entries()].map(([id, m]) => ({ ...users.get(id)?.user, id, ready: m.ready, online: m.online, look: looks.get(id)?.look ?? null })),
+    lastResult: room.lastResult ?? null, chat: room.chat.slice(-CHAT_KEEP),
   };
 }
 function broadcastRoom(room) {
@@ -55,6 +79,7 @@ function broadcastList(scope) {
 function createRoom({ name, visibility, kind = 'custom', scope, hostId, id }) {
   const room = {
     id: id ?? 'r_' + crypto.randomUUID().slice(0, 8),
+    chat: [], chatSeq: 0,
     name: clean(name) || 'Room', visibility: visibility === 'private' ? 'private' : 'public',
     kind, scope, hostId, code: visibility === 'private' ? code6() : null,
     gameId: null, status: 'lobby', state: null, options: {}, players: [], selected: [], series: {}, points: {}, rematch: new Set(),
@@ -102,6 +127,7 @@ function joinRoom(userId, room) {
   room.members.set(userId, { ready: false, online: true, leaveTimer: null, joinedAt: Date.now() });
   if (!room.hostId || !room.members.has(room.hostId)) room.hostId = userId;
   u.roomId = room.id;
+  ensureLook(userId);
   broadcastRoom(room);
   broadcastList(room.scope);
   return { ok: true };
@@ -242,7 +268,19 @@ export function handle(userId, msg) {
     }
     case 'room.leave':
       if (room) removeMember(room, userId);
+      emitTo(userId, 'room', { room: null });   // الشاشة نفسها لازم تعرف إنه طلع (قبل: كانت تبقى تعرض الغرفة)
       return { ok: true };
+
+    case 'room.chat': {
+      if (!room) return { error: 'no_room' };
+      const text = String(msg.text ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX);
+      if (!text) return { error: 'empty' };
+      if (!chatAllowed(userId)) return { error: 'rate_limited' };
+      const m = { id: ++room.chatSeq, u: userId, name: u.user?.name || u.user?.global_name || u.user?.username || '?', text, at: Date.now() };
+      room.chat.push(m); if (room.chat.length > CHAT_KEEP) room.chat.splice(0, room.chat.length - CHAT_KEEP);
+      for (const id of room.members.keys()) emitTo(id, 'chat', { roomId: room.id, msg: m });   // بدون إعادة إرسال الغرفة كاملة
+      return { ok: true };
+    }
 
     case 'room.select_game': {
       if (!room) return { error: 'no_room' };

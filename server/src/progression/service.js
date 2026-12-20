@@ -216,6 +216,21 @@ export async function profileView(viewerId, userId) {
     badges, showcase, collection, achievements: { unlocked: unlocked.size, total: defs.length },
     settings: self ? privacy : undefined, equipped: self ? eq : undefined };
 }
+/** شكل اللاعب في اللوبي: الإطار واللقب والشارات (خفيف — بدون المخزون الكامل إلا للقب من الأغراض) */
+export async function lookOf(userId) {
+  const u = await store.getUser(userId); if (!u) return null;
+  const prof = await store.getProfile(userId), eq = prof.equipped ?? {}, vip = vipActive(prof);
+  const lv = levelOf(u.xp);
+  const frame0 = eq.frame && itemById(eq.frame)?.category === 'frame' ? itemById(eq.frame) : null;
+  const frame = frame0?.vipOnly && !vip ? null : frame0;
+  const ach = await store.claimsOf(userId, 'ach'), unlocked = new Set(ach.map(a => a.key.split(':').slice(1).join(':')));
+  const owned = eq.title?.startsWith('title-') || eq.title?.startsWith('c-') ? await store.inventory(userId) : [];
+  const title = (eq.title && titlesFor(lv.level, unlocked, owned).find(t => t.id === eq.title)) || titleForLevel(lv.level);
+  const defs = achievements();
+  const badges = (eq.badges ?? []).filter(id => unlocked.has(id)).map(id => defs.find(a => a.id === id)).filter(Boolean).slice(0, 3).map(a => ({ id: a.id, icon: a.icon, name: a.name, rarity: a.rarity }));
+  return { level: lv.level, vip, frame: frame ? { id: frame.id, ...frame.frame } : null,
+    title: { ar: title.ar ?? title.name?.ar, en: title.en ?? title.name?.en, rarity: title.rarity ?? null }, badges };
+}
 export const pubItem = (i) => i && ({ id: i.id, icon: i.icon, name: i.name, rarity: i.rarity, category: i.category, stackable: i.stackable, power: i.power, frame: i.frame, vipOnly: i.vipOnly, passOnly: i.passOnly, contents: i.contents ? { pool: i.contents.pool, rates: i.contents.rates, coins: i.contents.coins } : undefined });
 function titlesFor(level, unlocked, inv = []) {
   const t = LEVEL_TITLES.filter(x => level >= x.level).map(x => ({ id: x.id, ar: x.ar, en: x.en, from: 'level' }));

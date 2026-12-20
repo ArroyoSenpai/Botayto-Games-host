@@ -249,7 +249,7 @@ app.post('/api/solo/finish', auth, soloRate, prog(async (req) => Solo.finish(req
 app.get('/api/solo/leaderboard/:game', auth, prog(async (req) => Solo.leaderboard(String(req.params.game), ['week', 'month', 'all'].includes(req.query.period) ? req.query.period : 'week')));
 app.get('/api/me/equipables', auth, prog(async (req) => Prog.myEquipables(req.user.id)));
 app.put('/api/me/settings', auth, prog(async (req) => Prog.updateSettings(req.user, req.body ?? {}), { write: true }));
-app.put('/api/me/equip', auth, prog(async (req) => Prog.equip(req.user, req.body ?? {}), { write: true }));
+app.put('/api/me/equip', auth, prog(async (req) => { const r = await Prog.equip(req.user, req.body ?? {}); Rooms.refreshLook(req.user.id); return r; }, { write: true }));
 app.get('/api/achievements/:id', auth, prog(async (req) => {
   const id = String(req.params.id === 'me' ? req.user.id : req.params.id);
   if (id !== req.user.id && (await Prog.privacyOf(id)).hideProfile) throw Object.assign(new Error('private'), { code: 'private' });
@@ -259,7 +259,7 @@ app.get('/api/shop', auth, prog(async (req) => Prog.shopView(req.user.id)));
 app.post('/api/shop/buy', auth, prog(async (req) => Prog.buy(req.user, String(req.body?.offerId || '')), { write: true }));
 app.get('/api/inventory', auth, prog(async (req) => ({ inventory: (await store.inventory(req.user.id)).map(i => ({ ...i, item: Prog.pubItem(Econ.itemById(i.itemId)) })) })));
 app.post('/api/inventory/open', auth, prog(async (req) => Prog.openBox(req.user, String(req.body?.invId || '')), { write: true }));
-app.post('/api/vip/buy', auth, prog(async (req) => Prog.buyVip(req.user), { write: true }));
+app.post('/api/vip/buy', auth, prog(async (req) => { const r = await Prog.buyVip(req.user); Rooms.refreshLook(req.user.id); return r; }, { write: true }));
 app.post('/api/redeem', auth, prog(async (req) => Prog.redeem(req.user, req.body?.code), { write: true }));
 app.get('/api/pass', auth, prog(async (req) => Prog.passView(req.user.id)));
 app.post('/api/pass/claim', auth, prog(async (req) => Prog.claimTier(req.user, req.body?.tier, req.body?.track), { write: true }));
