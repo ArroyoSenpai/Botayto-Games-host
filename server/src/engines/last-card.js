@@ -53,13 +53,13 @@ export default {
   minPlayers: 2, maxPlayers: 10, rematch: 'host',
   options: {
     hand: { values: [7, 5, 10], default: 7, labels: { 7: { ar: '7 أوراق', en: '7 cards' }, 5: { ar: '5 أوراق (سريعة)', en: '5 cards (quick)' }, 10: { ar: '10 أوراق', en: '10 cards' } } },
-    stack: { values: ['off', 'on'], default: 'off', labels: { off: { ar: 'بدون تكديس +2', en: 'No +2 stacking' }, on: { ar: 'تكديس +2 و+4', en: 'Stack +2 / +4' } } },
+    stack: { values: ['on', 'off'], default: 'on', labels: { off: { ar: 'بدون تكديس +2', en: 'No +2 stacking' }, on: { ar: 'تكديس +2 و+4', en: 'Stack +2 / +4' } } },
   },
   init({ players, options, now }) {
     const order = shuffle([...players]);
     const st = {
       players: [...players], left: [], options, order, dir: 1, deck: shuffle(makeDeck()), discard: [], hands: Object.fromEntries(players.map(p => [p, []])),
-      color: null, turn: null, drawn: null, pending: 0, called: {}, vulnerable: null, event: null, events: [], points: Object.fromEntries(players.map(p => [p, 0])),
+      color: null, turn: null, drawn: null, pending: 0, called: {}, event: null, events: [], points: Object.fromEntries(players.map(p => [p, 0])),
       winners: [], reason: null, phase: 'play', deadline: null, phaseMs: 0, plays: 0,
     };
     for (const p of order) draw(st, p, Number(options.hand ?? 7));
@@ -76,15 +76,8 @@ export default {
     // «آخر ورقة!» — في أي وقت (قبل أو بعد لعب ورقتك قبل الأخيرة)
     if (p?.type === 'call') {
       if (hand.length > 2) return { error: 'not_now' };
-      st.called[userId] = true; if (st.vulnerable === userId) st.vulnerable = null;
+      st.called[userId] = true;
       ev(st, { type: 'call', by: userId }); return { ok: true };
-    }
-    // مسك لاعب نسي ينادي
-    if (p?.type === 'catch') {
-      const v = st.vulnerable;
-      if (!v || v === userId) return { error: 'not_now' };
-      draw(st, v, 2); st.vulnerable = null; st.called[v] = false;
-      ev(st, { type: 'caught', by: userId, target: v }); return { ok: true };
     }
     if (st.turn !== userId) return { error: 'not_your_turn' };
     if (p?.type === 'play') {
@@ -92,13 +85,11 @@ export default {
       if (i < 0) return { error: 'bad_choice' };
       const card = hand[i];
       if (st.drawn && card.id !== st.drawn) return { error: 'not_allowed' };             // بعد السحب: فقط الورقة المسحوبة
-      if (st.pending) { if (!(st.options.stack === 'on' && (card.v === 'd2' || card.v === 'w4') && (card.v === top.v || card.v === 'w4'))) return { error: 'must_draw' }; }
+      if (st.pending) { if (!(st.options.stack !== 'off' && (card.v === 'd2' || card.v === 'w4') && (card.v === top.v || card.v === 'w4'))) return { error: 'must_draw' }; }
       else if (!playable(card, top, st.color)) return { error: 'not_playable' };
       if (card.c === 'k' && !CARD_COLORS.includes(p.color)) return { error: 'pick_color' };
       hand.splice(i, 1); st.discard.push(card); st.plays++;
       st.color = card.c === 'k' ? p.color : card.c;
-      st.vulnerable = null;
-      if (hand.length === 1 && !st.called[userId] && !p.call) st.vulnerable = userId;     // نسي ينادي
       if (hand.length === 1 && p.call) st.called[userId] = true;
       if (hand.length !== 1) st.called[userId] = false;
       ev(st, { type: 'play', by: userId, card: { c: card.c, v: card.v }, color: st.color });
@@ -108,13 +99,12 @@ export default {
       if (card.v === 'skip') next = step(st, userId, 2);
       if (card.v === 'd2' || card.v === 'w4') {
         st.pending += card.v === 'd2' ? 2 : 4;
-        if (st.options.stack !== 'on') { const victim = step(st, userId); draw(st, victim, st.pending); st.event.victim = victim; st.event.drew = st.pending; st.pending = 0; next = step(st, userId, 2); }
+        if (st.options.stack === 'off') { const victim = step(st, userId); draw(st, victim, st.pending); st.event.victim = victim; st.event.drew = st.pending; st.pending = 0; next = step(st, userId, 2); }
       }
       startTurn(st, next, now); return { ok: true };
     }
     if (p?.type === 'draw') {
       if (st.drawn) return { error: 'not_now' };
-      if (st.vulnerable && st.vulnerable !== userId) st.vulnerable = null; // بدأ اللاعب التالي دوره — فاتت فرصة المسك
       if (st.pending) { // لازم تسحب المكدّس
         const n = st.pending; draw(st, userId, n); st.pending = 0; ev(st, { type: 'drew', by: userId, n });
         startTurn(st, step(st, userId), now); return { ok: true };
@@ -143,7 +133,6 @@ export default {
     const wasTurn = st.turn === userId, next = step(st, userId);
     st.left.push(userId);
     st.deck.unshift(...st.hands[userId]); st.hands[userId] = [];   // أوراقه ترجع أسفل الكومة
-    if (st.vulnerable === userId) st.vulnerable = null;
     if (active(st).length < 2) { finish(st, active(st)[0], 'forfeit'); return true; }
     if (wasTurn) startTurn(st, next, now);
     return true;
@@ -157,8 +146,8 @@ export default {
       top: { c: top.c, v: top.v }, color: st.color, deck: st.deck.length, turn: st.turn, pending: st.pending,
       counts: Object.fromEntries(st.order.map(u => [u, st.hands[u].length])),
       hand: mine, // أوراقك فقط
-      playableIds: myTurn && mine ? mine.filter(c => (st.drawn ? c.id === st.drawn : st.pending ? st.options.stack === 'on' && (c.v === 'd2' || c.v === 'w4') && (c.v === top.v || c.v === 'w4') : playable(c, top, st.color))).map(c => c.id) : [],
-      drawn: myTurn ? st.drawn : null, vulnerable: st.vulnerable, called: st.called, event: st.event, events: st.events ?? [], stack: st.options.stack ?? 'off',
+      playableIds: myTurn && mine ? mine.filter(c => (st.drawn ? c.id === st.drawn : st.pending ? st.options.stack !== 'off' && (c.v === 'd2' || c.v === 'w4') && (c.v === top.v || c.v === 'w4') : playable(c, top, st.color))).map(c => c.id) : [],
+      drawn: myTurn ? st.drawn : null, called: st.called, event: st.event, events: st.events ?? [], stack: st.options.stack ?? 'on',
       winners: st.winners, points: st.points, reason: st.reason,
       // في النهاية تنكشف أوراق الجميع
       hands: st.phase === 'finished' ? st.hands : undefined,
