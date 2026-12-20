@@ -76,6 +76,7 @@ function doMove(st, userId, token, now) {
   if (captured.length) { extra = true; st.captures[userId] = (st.captures[userId] ?? 0) + captured.length; }
   if (to === HOME) extra = true;
   st.moved = { by: userId, token, from, to };
+  st.lastMove = { by: userId, token, from, to, seq: (st.lastMove?.seq ?? 0) + 1, captured };   // يبقى بعد تغيّر الدور (عشان الشاشات تحرّك القطعة خانة خانة)
   st.event = captured.length ? { type: 'capture', by: userId, victims: captured.map(c => c.user) } : to === HOME ? { type: 'home', by: userId } : { type: 'move', by: userId };
   if (toks.every(p => p === HOME)) {
     st.done.push(userId);
@@ -139,7 +140,7 @@ export default {
   view(st, userId) {
     return {
       phase: st.phase, deadline: st.deadline, phaseMs: st.phaseMs, players: st.players, left: st.left, order: st.order, colors: st.colors,
-      tokens: st.tokens, turn: st.turn, die: st.die, legal: st.turn === userId ? st.legal : [], sixes: st.sixes, moved: st.moved, event: st.event,
+      tokens: st.tokens, turn: st.turn, die: st.die, legal: st.turn === userId ? st.legal : [], sixes: st.sixes, moved: st.moved, lastMove: st.lastMove ?? null, event: st.event,
       done: st.done, captures: st.captures, winners: st.winners, ranking: st.ranking, reason: st.reason, me: userId, mode: st.options.mode ?? 'first',
     };
   },
