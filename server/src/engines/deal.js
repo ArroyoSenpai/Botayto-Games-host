@@ -105,7 +105,8 @@ function draw(st, u, n) {
 }
 const seat = (st) => st.order.filter(p => !st.left.includes(p));
 const nextOf = (st, u) => { const s = seat(st); return s[(s.indexOf(u) + 1) % s.length]; };
-function log(st, e) { st.log.push(e); if (st.log.length > 8) st.log.shift(); }
+// كل حدث له رقم متسلسل — الشاشة تعرف الجديد وتحرّكه (الأوراق تطير، الفلوس تنتقل…)
+function log(st, e) { st.logSeq = (st.logSeq ?? 0) + 1; e.seq = st.logSeq; st.log.push(e); if (st.log.length > 8) st.log.shift(); }
 function startTurn(st, u, now) {
   st.turn = u; st.playsLeft = PLAYS; st.pending = null; st.acted = false;
   draw(st, u, st.hands[u].length === 0 ? 5 : 2);
@@ -276,7 +277,7 @@ export default {
 
     if (p.type === 'bank') {
       if (c.k === 'prop' || c.k === 'wild') return { error: 'bad_choice' };   // العقارات ما تنحط في البنك
-      spend(); t.bank.push(c); log(st, { type: 'bank', u: me, v: c.v });
+      spend(); t.bank.push(c); log(st, { type: 'bank', u: me, v: c.v, card: pubCard(c) });
       if (st.playsLeft <= 0) endTurn(st, now); return { ok: true };
     }
     if (p.type === 'prop') {
