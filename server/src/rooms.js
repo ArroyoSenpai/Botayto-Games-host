@@ -41,7 +41,7 @@ export async function refreshLook(userId) {
 const ensureLook = (userId) => { const c = looks.get(userId); if (!c || Date.now() - c.at > LOOK_TTL) refreshLook(userId); };
 
 // ---------- شات الغرفة ----------
-const CHAT_KEEP = 40, CHAT_MAX = 200;
+const CHAT_KEEP = 40, CHAT_MAX = 200, KICK_MS = 10 * 60_000;
 const chatRate = new Map();        // userId -> [timestamps]
 function chatAllowed(userId, now = Date.now()) {
   const ts = (chatRate.get(userId) ?? []).filter(t => now - t < 10_000);
@@ -123,6 +123,7 @@ function joinRoom(userId, room) {
   const u = users.get(userId);
   if (u.roomId === room.id) return broadcastRoom(room);
   if (!room.members.has(userId) && room.members.size >= MAX_MEMBERS) return { error: 'room_full' };
+  if ((room.kicked?.get(userId) ?? 0) > Date.now()) return { error: 'kicked' };   // طرده المضيف: ما يرجع لنفس الغرفة فترة
   if (u.roomId && rooms.get(u.roomId)) removeMember(rooms.get(u.roomId), userId);
   room.members.set(userId, { ready: false, online: true, leaveTimer: null, joinedAt: Date.now() });
   if (!room.hostId || !room.members.has(room.hostId)) room.hostId = userId;
@@ -271,6 +272,16 @@ export function handle(userId, msg) {
       emitTo(userId, 'room', { room: null });   // الشاشة نفسها لازم تعرف إنه طلع (قبل: كانت تبقى تعرض الغرفة)
       return { ok: true };
 
+    case 'room.kick': {   // المضيف يطرد أحد من الغرفة
+      if (!room) return { error: 'no_room' };
+      if (!isHost) return { error: 'host_only' };
+      const target = String(msg.userId ?? '');
+      if (!target || target === userId || !room.members.has(target)) return { error: 'bad_target' };
+      (room.kicked ??= new Map()).set(target, Date.now() + KICK_MS);
+      removeMember(room, target);
+      emitTo(target, 'room', { room: null }); emitTo(target, 'notify', { kind: 'host_kicked', room: room.name });
+      return { ok: true };
+    }
     case 'room.chat': {
       if (!room) return { error: 'no_room' };
       const text = String(msg.text ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX);
