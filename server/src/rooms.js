@@ -41,7 +41,7 @@ export async function refreshLook(userId) {
 const ensureLook = (userId) => { const c = looks.get(userId); if (!c || Date.now() - c.at > LOOK_TTL) refreshLook(userId); };
 
 // ---------- شات الغرفة ----------
-const CHAT_KEEP = 40, CHAT_MAX = 200, KICK_MS = 10 * 60_000;
+const CHAT_KEEP = 40, CHAT_MAX = 200, KICK_MS = 365 * 24 * 3600_000;   // المطرود ما يرجع لنفس الغرفة طول ما هي موجودة
 const chatRate = new Map();        // userId -> [timestamps]
 function chatAllowed(userId, now = Date.now()) {
   const ts = (chatRate.get(userId) ?? []).filter(t => now - t < 10_000);

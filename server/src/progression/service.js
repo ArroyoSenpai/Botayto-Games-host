@@ -409,6 +409,24 @@ export async function passView(userId, now = Date.now()) {
     rewards: Array.from({ length: p.tiers }, (_, i) => { const t = i + 1, r = passReward(t); return { tier: t, free: { ...r.free, item: r.free.item ? pubItem(itemById(r.free.item)) : null, claimed: claimed.has(`${season.id}:${t}:free`) }, premium: { ...r.premium, item: r.premium.item ? pubItem(itemById(r.premium.item)) : null, claimed: claimed.has(`${season.id}:${t}:premium`) } }; }),
     missions: { daily: missions[0], weekly: missions[1] } };
 }
+/** «اجمع الكل»: يستلم كل المهام المكتملة (تعطي نقاط موسم) ثم كل المستويات المفتوحة (المجاني، والمميز لو عنده) */
+export async function claimAll(user, now = Date.now()) {
+  const out = { missions: 0, tiers: 0, coins: 0, sp: 0, items: [] };
+  const v = await passView(user.id, now);
+  for (const m of [...v.missions.daily, ...v.missions.weekly]) {
+    if (m.claimed || m.progress < m.target) continue;
+    try { const r = await claimMission(user, m.period, m.id, now); out.missions++; out.sp += r.sp; out.coins += r.coins ?? 0; } catch (e) { if (!['already_claimed', 'not_done'].includes(e.code)) throw e; }
+  }
+  const v2 = await passView(user.id, now);   // المهام ممكن فتحت مستويات جديدة
+  for (const r of v2.rewards) {
+    if (r.tier > v2.tier) break;
+    for (const track of v2.premium ? ['free', 'premium'] : ['free']) {
+      if (r[track].claimed) continue;
+      try { const g = await claimTier(user, r.tier, track); out.tiers++; out.coins += g.coins ?? 0; if (g.item) out.items.push(g.item.itemId ?? g.item); } catch (e) { if (!['already_claimed', 'tier_locked', 'vip_required', 'premium_required'].includes(e.code)) throw e; }
+    }
+  }
+  return out;
+}
 export async function claimTier(user, tier, track) {
   const season = await ensureSeason(), p = cfg().pass, t = Number(tier);
   if (!Number.isInteger(t) || t < 1 || t > p.tiers || !['free', 'premium'].includes(track)) throw E('bad_tier');

@@ -263,6 +263,7 @@ app.post('/api/vip/buy', auth, prog(async (req) => { const r = await Prog.buyVip
 app.post('/api/redeem', auth, prog(async (req) => Prog.redeem(req.user, req.body?.code), { write: true }));
 app.get('/api/pass', auth, prog(async (req) => Prog.passView(req.user.id)));
 app.post('/api/pass/claim', auth, prog(async (req) => Prog.claimTier(req.user, req.body?.tier, req.body?.track), { write: true }));
+app.post('/api/pass/claim-all', auth, prog(async (req) => Prog.claimAll(req.user), { write: true }));
 app.post('/api/pass/mission', auth, prog(async (req) => Prog.claimMission(req.user, req.body?.period, String(req.body?.id || '')), { write: true }));
 app.post('/api/pass/premium', auth, prog(async (req) => Prog.buyPremium(req.user), { write: true }));
 app.get('/api/leaderboards', auth, prog(async (req) => Prog.leaderboard({ type: String(req.query.type || 'wins'), period: String(req.query.period || 'all'), game: req.query.game ? String(req.query.game) : null, season: req.query.season ?? null })));

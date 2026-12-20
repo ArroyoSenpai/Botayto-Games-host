@@ -20,7 +20,7 @@ export function legalMoves(st, userId, die) {
   const toks = st.tokens[userId], out = [];
   toks.forEach((p, i) => {
     if (p === HOME) return;
-    if (p === -1) { if (die === 6) out.push(i); return; }
+    if (p === -1) { if (die === 6 || die === 1) out.push(i); return; }   // 6 أو 1 يطلّعون القطعة
     if (p + die <= HOME) out.push(i);
   });
   return out;
