@@ -1,9 +1,10 @@
-// السيطرة على الأرض (Paper.io Style) — اخرج من أرضك ارسم مساراً وارجع لتضم المساحة. لا تلمس مسارك، واقطع مسارات الخصوم!
+// السيطرة على الأرض — اخرج من أرضك ارسم مساراً وارجع لتضم المساحة.
+// تموت لو صدمت نفسك (مسارك) أو صدمت حية ثانية (مسارها أو راسها) أو الحافة. والخصوم نفس الشي: لو صدموا مسارك يموتون.
 // المدخل: الاتجاه المطلوب 1 يسار · 2 يمين · 4 أعلى · 8 أسفل
 import { ri, rnd } from '../rng.js';
 export const meta = { id: 'solo-paper', cat: 'more', kind: 'realtime', diffs: ['easy', 'normal', 'hard'], color: '#a855f7', maxFrames: 60 * 60 * 3 + 60,
   name: { ar: 'السيطرة على الأرض', en: 'Territory' }, desc: { ar: 'وسّع أرضك ضد 3 خصوم افتراضيين خلال 3 دقائق', en: 'Grow your land against 3 bots in 3 minutes' },
-  how: { ar: 'اسحب أو الأسهم لتغيير الاتجاه. ارجع لأرضك لتضم المساحة — مسارك نقطة ضعفك', en: 'Swipe or arrows to steer. Return home to claim — your trail is your weak spot' } };
+  how: { ar: 'اسحب أو الأسهم لتغيير الاتجاه. ارجع لأرضك لتضم المساحة — لو صدمت حية ثانية أو صدمت نفسك تخسر', en: 'Swipe or arrows to steer. Return home to claim — hitting another snake or yourself loses' } };
 export const G = 40, TICK = { easy: 7, normal: 6, hard: 5 };
 const DIRS = { 1: [-1, 0], 2: [1, 0], 4: [0, -1], 8: [0, 1] };
 export function init(seed, diff = 'normal') {
@@ -33,10 +34,11 @@ function aiTurn(st, q) {
   else { q.ai.n++; if (q.ai.n >= 4 + ri(st, 5) && q.ai.turns < 2) { q.d = turn(q.d, rnd(st) < 0.5); q.ai.n = 0; q.ai.turns++; } }
   for (let tries = 0; tries < 4; tries++) {
     const [dx, dy] = DIRS[q.d], X = q.x + dx, Y = q.y + dy;
-    if (X >= 0 && Y >= 0 && X < G && Y < G && st.trail[Y * G + X] !== q.id) return;
+    if (X >= 0 && Y >= 0 && X < G && Y < G && !st.trail[Y * G + X] && !headAt(st, X, Y, q.id)) return;
     q.d = turn(q.d, tries % 2 === 0);
   }
 }
+const headAt = (st, x, y, not) => st.p.some(o => o.alive && o.id !== not && o.x === x && o.y === y);
 const turn = (d, left) => ({ 1: left ? 8 : 4, 2: left ? 4 : 8, 4: left ? 1 : 2, 8: left ? 2 : 1 })[d];
 const opposite = { 1: 2, 2: 1, 4: 8, 8: 4 };
 export function step(st, inp) {
@@ -52,8 +54,12 @@ export function step(st, inp) {
     const [dx, dy] = DIRS[q.d], X = q.x + dx, Y = q.y + dy;
     if (X < 0 || Y < 0 || X >= G || Y >= G) { kill(st, q); continue; }
     const c = Y * G + X;
-    if (st.trail[c] === q.id) { kill(st, q); continue; }
-    if (st.trail[c]) { const v = st.p[st.trail[c] - 1]; kill(st, v); if (q.id === 1) st.kills++; }   // قطع مسار خصم
+    if (st.trail[c] === q.id) { kill(st, q); continue; }                       // صدم نفسه
+    if (st.trail[c] || headAt(st, X, Y, q.id)) {                                 // صدم حية ثانية (مسارها أو راسها)
+      const owner = st.trail[c] || st.p.find(o => o.alive && o.id !== q.id && o.x === X && o.y === Y)?.id;
+      kill(st, q); if (owner === 1 && q.id !== 1) st.kills++;                     // خصم صدمك = نقاط لك
+      continue;
+    }
     q.x = X; q.y = Y;
     if (st.own[c] === q.id) { if (st.trail.some(t => t === q.id)) capture(st, q.id); }
     else st.trail[c] = q.id;

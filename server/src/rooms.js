@@ -327,6 +327,11 @@ export function handle(userId, msg) {
       if (!room || !engine) return { error: 'no_game' };
       if (!isHost) return { error: 'host_only' };
       if (room.status === 'playing') return { error: 'in_game' };
+      { // المضيف ما يبدأ لين الكل يضغط جاهز (المختارين لو اختار لاعبين، وإلا كل اللي بالغرفة)
+        const need = (room.selected.length ? room.selected : [...room.members.keys()]).filter(id => id !== room.hostId && room.members.get(id)?.online !== false);
+        const notReady = need.filter(id => !room.members.get(id)?.ready);
+        if (notReady.length) return { error: 'not_all_ready', n: notReady.length };
+      }
       return startGame(room);
     }
     case 'game.rematch': {
