@@ -29,6 +29,8 @@ import g2_golf from './golf.js';
 import g2_bowling from './bowling.js';
 import g2_snake_gold from './snake-gold.js';
 import g2_tower from './tower.js';
+import g2_fries from './fries.js';
+import g2_size_xo from './size-xo.js';
 import g2_tycoon from './tycoon.js';
 import g2_pool from './pool.js';
 import g2_chameleon from './chameleon.js';
@@ -57,7 +59,7 @@ import g3_roulette from './roulette.js';
 import g3_live_race from './live-race.js';
 import g3_mines from './mines.js';
 
-const RAW = { tower: g2_tower, 'snake-gold': g2_snake_gold, deal: g2_deal, golf: g2_golf, bowling: g2_bowling, tycoon: g2_tycoon, pool: g2_pool, 'boss-raid': g3_boss_raid, 'roulette': g3_roulette, 'live-race': g3_live_race, 'mines': g3_mines, 'chameleon': g2_chameleon, 'codenames': g2_codenames, 'saboteur': g2_saboteur, 'court': g2_court, 'one-word-story': g2_one_word_story, 'situations': g2_situations, 'two-truths': g2_two_truths, 'faker': g2_faker, 'split-steal': g2_split_steal, 'blind-auction': g2_blind_auction, 'emoji-draw': g2_emoji_draw, 'blind-painter': g2_blind_painter, ludo: g2_ludo, 'last-card': g2_last_card, 'word-chain': wordChain, 'bomb-party': bombParty, counting, memory, xo, rps, oot, spyfall, mafia, 'sync-test': tapRush, 'typeracer': g_typeracer, 'scramble': g_scramble, 'flags': g_flags, 'emoji': g_emoji, 'guess-number': g_guess_number, 'odd-color': g_odd_color, 'whats-changed': g_whats_changed, 'stop-timer': g_stop_timer, 'hidden-object': g_hidden_object };
+const RAW = { fries: g2_fries, 'size-xo': g2_size_xo, tower: g2_tower, 'snake-gold': g2_snake_gold, deal: g2_deal, golf: g2_golf, bowling: g2_bowling, tycoon: g2_tycoon, pool: g2_pool, 'boss-raid': g3_boss_raid, 'roulette': g3_roulette, 'live-race': g3_live_race, 'mines': g3_mines, 'chameleon': g2_chameleon, 'codenames': g2_codenames, 'saboteur': g2_saboteur, 'court': g2_court, 'one-word-story': g2_one_word_story, 'situations': g2_situations, 'two-truths': g2_two_truths, 'faker': g2_faker, 'split-steal': g2_split_steal, 'blind-auction': g2_blind_auction, 'emoji-draw': g2_emoji_draw, 'blind-painter': g2_blind_painter, ludo: g2_ludo, 'last-card': g2_last_card, 'word-chain': wordChain, 'bomb-party': bombParty, counting, memory, xo, rps, oot, spyfall, mafia, 'sync-test': tapRush, 'typeracer': g_typeracer, 'scramble': g_scramble, 'flags': g_flags, 'emoji': g_emoji, 'guess-number': g_guess_number, 'odd-color': g_odd_color, 'whats-changed': g_whats_changed, 'stop-timer': g_stop_timer, 'hidden-object': g_hidden_object };
 
 // غلاف أمان موحّد: يرفض الحمولات غير الكائنية والمستخدمين غير اللاعبين قبل منطق اللعبة، ولا يسمح لخطأ داخلي بإيقاف الخادم
 function guard(id, e) {
