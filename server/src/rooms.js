@@ -316,6 +316,20 @@ export function handle(userId, msg) {
       emitTo(target, 'room', { room: null }); emitTo(target, 'notify', { kind: 'host_kicked', room: room.name });
       return { ok: true };
     }
+    case 'room.transfer_host': {   // المضيف يعطي المضيف لشخص ثاني بالغرفة
+      if (!room) return { error: 'no_room' };
+      if (!isHost) return { error: 'host_only' };
+      const target = String(msg.userId ?? '');
+      if (!target || target === userId || !room.members.has(target)) return { error: 'bad_target' };
+      if (room.members.get(target).online === false) return { error: 'target_offline' };
+      room.hostId = target;
+      room.members.get(target).ready = false;
+      const old = room.members.get(userId); if (old) old.ready = false;   // صار لاعب عادي: يضغط جاهز مثل الباقين
+      const by = users.get(userId)?.user;
+      emitTo(target, 'notify', { kind: 'host_given', by: by?.name ?? by?.username ?? '' });
+      broadcastRoom(room); broadcastList(room.scope);
+      return { ok: true };
+    }
     case 'room.chat': {
       if (!room) return { error: 'no_room' };
       const text = String(msg.text ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX);
