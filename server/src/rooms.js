@@ -189,6 +189,7 @@ function startGame(room, prev = null) {
   room.players = players;
   room.state = engine.init({ players, options: room.options, now: Date.now(), prev });
   room.status = 'playing'; room.lastAction = Date.now();
+  scheduleWake(room);
   room.rematch.clear();
   room.lastResult = null;
   broadcastRoom(room); broadcastList(room.scope);
@@ -425,6 +426,7 @@ export function handle(userId, msg) {
       if (res?.error) return res;
       settle(room);
       broadcastRoom(room);
+      scheduleWake(room);
       // نعيد للاعب نتيجة حركته فقط (صح/خطأ وسبب الرفض) — بدون أي سر
       return { ok: true, ...(res && 'correct' in res ? { correct: !!res.correct } : {}), ...(typeof res?.note === 'string' ? { note: res.note } : {}), ...(res?.late ? { late: true } : {}) };
     }
@@ -433,6 +435,22 @@ export function handle(userId, msg) {
 }
 
 // مؤقتات الألعاب على الخادم (دور XO، مراحل الألعاب القادمة...)
+// ألعاب تحتاج توقيت أدق من النبضة العامة (250ms) — مثل «ذهب الأفعى»: الذيل يوقف أقل من ثانية.
+// اللعبة تقول متى تتغير حالتها (wakeAt) ونصحى بالضبط وقتها ونبث للكل.
+function scheduleWake(room) {
+  clearTimeout(room.wakeT); room.wakeT = null;
+  const engine = ENGINES[room.gameId];
+  if (room.status !== 'playing' || !room.state || !engine?.wakeAt) return;
+  const at = engine.wakeAt(room.state); if (!at) return;
+  room.wakeT = setTimeout(() => {
+    room.wakeT = null;
+    if (room.status !== 'playing' || !room.state || !rooms.has(room.id)) return;
+    try { if (engine.tick(room.state, Date.now())) { settle(room); broadcastRoom(room); } } catch (err) { console.error(`[wake ${room.gameId}]`, err); }
+    scheduleWake(room);
+  }, Math.max(0, at - Date.now()));
+  room.wakeT.unref?.();
+}
+
 setInterval(() => {
   const now = Date.now();
   for (const room of rooms.values()) {
@@ -441,7 +459,7 @@ setInterval(() => {
     try {
       // حارس الخمول: مباراة بلا أي حركة لمدة طويلة تُنهى بدون نتيجة (تمنع الغرف المعلقة للأبد)
       if (now - (room.lastAction ?? now) > IDLE_MS) { room.status = 'lobby'; room.state = null; room.rematch.clear(); for (const id of room.members.keys()) emitTo(id, 'notify', { kind: 'idle_end' }); broadcastRoom(room); broadcastList(room.scope); continue; }
-      if (engine.tick?.(room.state, now)) { settle(room); broadcastRoom(room); }
+      if (engine.tick?.(room.state, now)) { settle(room); broadcastRoom(room); scheduleWake(room); }
     } catch (err) { console.error(`[tick ${room.gameId}]`, err); }   // خطأ لعبة واحدة لا يوقف بقية الغرف
   }
 }, TICK_MS).unref();
